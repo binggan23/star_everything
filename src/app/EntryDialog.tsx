@@ -75,7 +75,7 @@ export function EntryDialog({
             surfaceRef={surfaceRef}
             beamPosition={0.5}
             color={light ? '#6b46ff' : '#3847ff'}
-            intensity={light ? 1.8 : 1.2}
+            intensity={light ? 0.85 : 1.2}
             flare={1.5}
             spread={1.5}
             spill={1}
@@ -89,7 +89,6 @@ export function EntryDialog({
             pulse={1}
             paused={appearance.reducedMotion}
             reducedMotion={appearance.reducedMotion}
-            theme={light ? 'light' : 'dark'}
           />
         </div>
       )}
