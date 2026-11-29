@@ -17,7 +17,7 @@ export type FolderTreeProps = {
    * named menu button on hover or focus. Opening it must not change the selection, so the
    * row itself stays the selection target.
    */
-  onMenu?: (folderId: string) => void;
+  onMenu?: (folderId: string, origin: HTMLElement) => void;
   /** Multi-select mode for the collection assignment tree (#23). */
   values?: readonly string[];
   onToggleValue?: (folderId: string) => void;
@@ -30,7 +30,7 @@ type Context = {
   folders: readonly Folder[];
   counts: ReadonlyMap<string, number> | undefined;
   onSelect: ((folderId: string) => void) | undefined;
-  onMenu: ((folderId: string) => void) | undefined;
+  onMenu: ((folderId: string, origin: HTMLElement) => void) | undefined;
   values: readonly string[] | undefined;
   onToggleValue: ((folderId: string) => void) | undefined;
   collapsed: ReadonlySet<string>;
@@ -198,7 +198,7 @@ function TreeNode({
             type="button"
             className="ftree__more icon-button"
             aria-label={`${folder.name} 操作`}
-            onClick={() => context.onMenu?.(folder.id)}
+            onClick={(event) => context.onMenu?.(folder.id, event.currentTarget)}
           >
             <MoreIcon className="icon" />
           </button>

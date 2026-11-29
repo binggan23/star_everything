@@ -5,6 +5,7 @@ import type {
   ContentLabelErrorCode,
   ContentLabelResult,
 } from '../data/collectionRepository';
+import { Button } from '../components/Button';
 
 function labelErrorMessage(code: ContentLabelErrorCode): string {
   switch (code) {
@@ -77,18 +78,18 @@ export function ContentLabelManager({ labels, onRename, onDelete }: ContentLabel
                       setError(null);
                     }}
                   />
-                  <button type="submit" className="secondary">
+                  <Button type="submit" className="secondary">
                     保存
-                  </button>
-                  <button type="button" className="secondary" onClick={() => setEditingId(null)}>
+                  </Button>
+                  <Button type="button" className="secondary" onClick={() => setEditingId(null)}>
                     取消
-                  </button>
+                  </Button>
                 </form>
               </li>
             ) : (
               <li key={label.id} className="label-row">
                 <span>#{label.name}</span>
-                <button
+                <Button
                   type="button"
                   className="secondary"
                   aria-label={`重命名 #${label.name}`}
@@ -99,15 +100,15 @@ export function ContentLabelManager({ labels, onRename, onDelete }: ContentLabel
                   }}
                 >
                   重命名
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   className="secondary"
                   aria-label={`删除 #${label.name}`}
                   onClick={() => void handleDelete(label.id)}
                 >
                   删除
-                </button>
+                </Button>
               </li>
             ),
           )}

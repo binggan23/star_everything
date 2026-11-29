@@ -82,6 +82,16 @@ async function openFolders(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 }
 
+async function openFolderAction(user: ReturnType<typeof userEvent.setup>, action: string) {
+  const selected = screen.getByRole('tree').querySelector('[aria-current="page"]');
+  if (!(selected instanceof HTMLElement)) throw new Error('No selected collection row');
+  const name = selected.textContent?.trim() ?? '';
+  await user.click(screen.getByRole('button', { name: `${name} 操作` }));
+  const menu = await screen.findByRole('dialog', { name });
+  await user.click(within(menu).getByRole('button', { name: action }));
+  if (action !== '新建子收藏夹') return;
+}
+
 async function createCollection(
   user: ReturnType<typeof userEvent.setup>,
   parentName: string,
@@ -379,7 +389,7 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await user.click(await screen.findByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '重命名' }));
+    await openFolderAction(user, '重命名');
     const nameField = screen.getByLabelText('名称');
     expect(nameField).toHaveValue('科技');
     await user.clear(nameField);
@@ -402,7 +412,7 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '生活');
     await user.click(await screen.findByRole('button', { name: '生活' }));
 
-    await user.click(screen.getByRole('button', { name: '移动收藏夹' }));
+    await openFolderAction(user, '移动');
     await user.selectOptions(
       screen.getByLabelText('移动到'),
       screen.getByRole('option', { name: 'Home / 科技' }),
@@ -421,14 +431,10 @@ describe('nested collections', () => {
     await createCollection(user, '科技', '前端');
     await user.click(await screen.findByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '移动收藏夹' }));
-    await user.selectOptions(
-      screen.getByLabelText('移动到'),
-      screen.getByRole('option', { name: 'Home / 科技 / 前端' }),
-    );
-    await user.click(screen.getByRole('button', { name: '移动' }));
-
-    expect(await screen.findByText('不能移动到该收藏夹。')).toBeInTheDocument();
+    await openFolderAction(user, '移动');
+    expect(screen.queryByRole('option', { name: 'Home / 科技 / 前端' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(await screen.findByRole('heading', { name: 'Home / 科技' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '前端' }));
     expect(await screen.findByRole('heading', { name: 'Home / 科技 / 前端' })).toBeInTheDocument();
   });
@@ -440,14 +446,9 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await user.click(await screen.findByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '移动收藏夹' }));
-    await user.selectOptions(
-      screen.getByLabelText('移动到'),
-      screen.getByRole('option', { name: 'Home / 科技' }),
-    );
-    await user.click(screen.getByRole('button', { name: '移动' }));
-
-    expect(await screen.findByText('不能移动到该收藏夹。')).toBeInTheDocument();
+    await openFolderAction(user, '移动');
+    expect(screen.queryByRole('option', { name: 'Home / 科技' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '取消' }));
     expect(screen.getByRole('heading', { name: 'Home / 科技' })).toBeInTheDocument();
   });
 
@@ -614,6 +615,16 @@ describe('nested collections', () => {
     await user.click(screen.getByRole('checkbox', { name: collectionPath }));
     await user.click(screen.getByRole('button', { name: '保存收藏' }));
     await entryRow(author);
+  }
+
+  async function openFolderAction(user: ReturnType<typeof userEvent.setup>, action: string) {
+    const selected = screen.getByRole('tree').querySelector('[aria-current="page"]');
+    if (!(selected instanceof HTMLElement)) throw new Error('No selected collection row');
+    const name = selected.textContent?.trim() ?? '';
+    await user.click(screen.getByRole('button', { name: `${name} 操作` }));
+    const menu = await screen.findByRole('dialog', { name });
+    await user.click(within(menu).getByRole('button', { name: action }));
+    if (action !== '新建子收藏夹') return;
   }
 
   async function createCollection(
@@ -1256,16 +1267,11 @@ describe('collection deletion', () => {
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    const dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
-    expect(within(dialog).getByText(/1 个子收藏夹/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/1 个条目/)).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole('radio', { name: '条目移到 Home，删除收藏夹' }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole('radio', { name: '收藏夹和条目移到回收站' }),
-    ).toBeInTheDocument();
+    await openFolderAction(user, '删除');
+    const dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
+    expect(within(dialog).getByText('涉及 2 个收藏夹及 1 条收藏。')).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: '移入 Home' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: '连同收藏夹移入回收站' })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -1290,9 +1296,9 @@ describe('collection deletion', () => {
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    const dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
-    await user.click(within(dialog).getByRole('radio', { name: '条目移到 Home，删除收藏夹' }));
+    await openFolderAction(user, '删除');
+    const dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
+    await user.click(within(dialog).getByRole('radio', { name: '移入 Home' }));
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
@@ -1313,8 +1319,8 @@ describe('collection deletion', () => {
     await createCollection(user, 'Home', '临时');
     await user.click(screen.getByRole('button', { name: '临时' }));
 
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    const dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
+    await openFolderAction(user, '删除');
+    const dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
     expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
 
@@ -1336,9 +1342,9 @@ describe('collection trash group', () => {
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    const dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
-    await user.click(within(dialog).getByRole('radio', { name: '收藏夹和条目移到回收站' }));
+    await openFolderAction(user, '删除');
+    const dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
+    await user.click(within(dialog).getByRole('radio', { name: '连同收藏夹移入回收站' }));
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
 
     await screen.findByRole('heading', { name: 'Home' });
@@ -1562,15 +1568,15 @@ describe('trash group under a deleted collection', () => {
 
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    let dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
-    await user.click(within(dialog).getByRole('radio', { name: '收藏夹和条目移到回收站' }));
+    await openFolderAction(user, '删除');
+    let dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
+    await user.click(within(dialog).getByRole('radio', { name: '连同收藏夹移入回收站' }));
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
     await screen.findByRole('heading', { name: 'Home' });
 
     await user.click(screen.getByRole('button', { name: '生活' }));
-    await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
-    dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
+    await openFolderAction(user, '删除');
+    dialog = await screen.findByRole('dialog', { name: /删除.*？/ });
     await user.click(within(dialog).getByRole('button', { name: '删除' }));
     await screen.findByRole('heading', { name: 'Home' });
     expect(screen.queryByRole('button', { name: '生活' })).not.toBeInTheDocument();
@@ -1799,6 +1805,54 @@ describe('collection table and row detail', () => {
 });
 
 describe('collection tree', () => {
+  it('opens a folder action menu without changing the selected folder and returns focus on close', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await createCollection(user, 'Home', '科技');
+    await user.click(await screen.findByRole('button', { name: '科技' }));
+
+    const menuTrigger = screen.getByRole('button', { name: 'Home 操作' });
+    await user.click(menuTrigger);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Home' });
+    expect(screen.getByRole('button', { name: '科技' })).toHaveAttribute('aria-current', 'page');
+    expect(within(dialog).getByRole('button', { name: '新建子收藏夹' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '重命名' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Home' })).not.toBeInTheDocument(),
+    );
+    expect(menuTrigger).toHaveFocus();
+  });
+
+  it('protects Home from rename, move and delete actions', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: 'Home 操作' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Home' });
+    expect(within(dialog).getAllByRole('button')).toHaveLength(2);
+    expect(within(dialog).getByRole('button', { name: '新建子收藏夹' })).toBeInTheDocument();
+  });
+
+  it('rejects a rename that collides with a sibling collection', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await createCollection(user, 'Home', '科技');
+    await createCollection(user, 'Home', '生活');
+    await user.click(await screen.findByRole('button', { name: '科技' }));
+    await openFolderAction(user, '重命名');
+    const dialog = screen.getByRole('dialog', { name: '重命名' });
+    const input = within(dialog).getByLabelText('名称');
+    await user.clear(input);
+    await user.type(input, '生活');
+    await user.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('同级收藏夹已存在。');
+    expect(screen.getByRole('heading', { name: 'Home / 科技' })).toBeInTheDocument();
+  });
+
   it('expands, collapses and counts the entries of each subtree', async () => {
     const user = userEvent.setup();
     openApp();
