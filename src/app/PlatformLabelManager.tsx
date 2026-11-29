@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 
 import type { LabelErrorCode, LabelResult, PlatformLabel } from '../data/collectionRepository';
+import { Button } from '../components/Button';
 
 function labelErrorMessage(code: LabelErrorCode): string {
   switch (code) {
@@ -86,33 +87,33 @@ export function PlatformLabelManager({
                     setError(null);
                   }}
                 />
-                <button type="submit" className="secondary">
+                <Button type="submit" className="secondary">
                   保存
-                </button>
-                <button type="button" className="secondary" onClick={() => setEditingId(null)}>
+                </Button>
+                <Button type="button" className="secondary" onClick={() => setEditingId(null)}>
                   取消
-                </button>
+                </Button>
               </form>
             </li>
           ) : (
             <li key={label.id} className="label-row">
               <span>{label.name}</span>
-              <button
+              <Button
                 type="button"
                 className="secondary"
                 aria-label={`重命名 ${label.name}`}
                 onClick={() => startRename(label)}
               >
                 重命名
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 className="secondary"
                 aria-label={`删除 ${label.name}`}
                 onClick={() => void handleDelete(label.id)}
               >
                 删除
-              </button>
+              </Button>
             </li>
           ),
         )}
@@ -130,9 +131,9 @@ export function PlatformLabelManager({
             setError(null);
           }}
         />
-        <button type="submit" className="secondary">
+        <Button type="submit" className="secondary">
           添加平台标签
-        </button>
+        </Button>
       </form>
 
       {error !== null && (
