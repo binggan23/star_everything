@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { enterWorkspace } from '../test/enterWorkspace';
 import { createTestRecognizer } from '../test/support/publicPageFetcher';
 import { openTestRepository } from '../test/support/testRepository';
 import type { OpenTestRepositoryOptions } from '../test/support/testRepository';
@@ -17,6 +18,7 @@ function renderApp(database: ReturnType<typeof openTestRepository>) {
     <App repository={database.repository} recognizer={createTestRecognizer().recognizer} />,
   );
   views.push(view);
+  enterWorkspace();
   return { ...database, ...view };
 }
 
@@ -28,6 +30,10 @@ function openApp(options: OpenTestRepositoryOptions = {}) {
 
 const userSetup = () => userEvent.setup();
 type User = ReturnType<typeof userSetup>;
+
+async function openFolders(user: User) {
+  await user.click(screen.getByRole('button', { name: '收藏夹页' }));
+}
 
 async function openSettings(user: User) {
   await user.click(await screen.findByRole('button', { name: '设置' }));
@@ -58,7 +64,7 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
   expect(screen.getByRole('radio', { name: '深色' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: '启用元数据识别' })).not.toBeChecked();
 
-  await user.click(screen.getByRole('button', { name: '全部条目' }));
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
   expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -101,7 +107,7 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   openApp();
   await createFolder(user, 'Home', '资料');
   await createFolder(user, '资料', '设计');
-  await user.click(screen.getByRole('button', { name: '全部条目' }));
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
   await user.selectOptions(screen.getByLabelText('平台标签'), 'Bilibili');
   await user.type(screen.getByLabelText('内容标签'), '#笔记');
   await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
@@ -196,7 +202,7 @@ it('merges a repeated backup by stable ID and keeps independently saved entries 
     await user.upload(screen.getByLabelText('备份文件'), file);
     await user.click(screen.getByRole('button', { name: '合并导入' }));
     await screen.findByText('备份已合并。');
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     const author = edited ? '本地修改' : '来自备份';
     expect(await screen.findByText(author)).toBeInTheDocument();
     expect(screen.getAllByText(url)).toHaveLength(2);
@@ -249,10 +255,11 @@ it('replaces the entire local state only after confirmation and restores a delet
   const source = openApp({ now: clock });
   await createFolder(user, 'Home', '原收藏夹');
   await createFolder(user, '原收藏夹', '原子收藏夹');
-  await user.click(screen.getByRole('button', { name: '全部条目' }));
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
   await user.click(screen.getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }));
   await user.selectOptions(screen.getByLabelText('平台标签'), '小红书');
   await addAuthor(user, '回收站里的作者', undefined, '#可恢复');
+  await openFolders(user);
   await user.click(screen.getByRole('button', { name: '原收藏夹' }));
   await user.click(await screen.findByRole('button', { name: '删除收藏夹' }));
   const deletion = screen.getByRole('dialog');
@@ -290,6 +297,7 @@ it('replaces the entire local state only after confirmation and restores a delet
   await screen.findByText('本机数据已替换。');
   expect(screen.getByRole('radio', { name: '浅色' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: '启用元数据识别' })).not.toBeChecked();
+  await openFolders(user);
   expect(screen.queryByRole('button', { name: '本地收藏夹' })).not.toBeInTheDocument();
   const restored = await download(user, captured);
   expect(await restored.text()).toBe(await file.text());
@@ -302,6 +310,7 @@ it('replaces the entire local state only after confirmation and restores a delet
   await user.click(screen.getByRole('button', { name: '回收站' }));
   expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '恢复 原收藏夹' }));
+  await openFolders(user);
   await user.click(await screen.findByRole('button', { name: '原子收藏夹' }));
   const entry = (await screen.findByText('回收站里的作者')).closest('li')!;
   expect(within(entry).getByText('Home · Home / 原收藏夹 / 原子收藏夹')).toBeInTheDocument();

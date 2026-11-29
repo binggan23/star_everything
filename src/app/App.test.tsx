@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { enterWorkspace } from '../test/enterWorkspace';
 import { createTestRecognizer } from '../test/support/publicPageFetcher';
 import { openTestRepository } from '../test/support/testRepository';
 import type { OpenTestRepositoryOptions, TestRepository } from '../test/support/testRepository';
@@ -21,7 +22,12 @@ function openApp(options: OpenTestRepositoryOptions = {}) {
   const { recognizer } = createTestRecognizer();
   const view = render(<App repository={opened.repository} recognizer={recognizer} />);
   views.push(view);
+  enterWorkspace();
   return { ...opened, ...view };
+}
+
+async function openFolders(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 }
 
 async function createCollection(
@@ -56,16 +62,13 @@ describe('collection', () => {
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: '全部条目' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '筛选页' })).toBeInTheDocument();
     expect(screen.getByText('没有符合条件的条目。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
-    expect(await screen.findByRole('heading', { name: '全部条目' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '全部条目' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(await screen.findByRole('heading', { name: '筛选页' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '筛选页' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('saves an entry that has only a URL', async () => {
@@ -336,13 +339,14 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 生活' }));
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await screen.findByText('老番茄');
 
+    await openFolders(user);
     await user.click(await screen.findByRole('button', { name: '科技' }));
     expect(await screen.findByText('老番茄')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '生活' }));
@@ -367,11 +371,12 @@ describe('nested collections', () => {
     await createCollection(user, '科技', '前端');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.type(screen.getByLabelText('作者'), '组件库');
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技 / 前端' }));
     await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await openFolders(user);
     await screen.findByRole('button', { name: '科技' });
 
     await user.click(screen.getByRole('button', { name: '科技' }));
@@ -380,6 +385,7 @@ describe('nested collections', () => {
     await user.click(screen.getByRole('button', { name: '前端' }));
     expect(await screen.findByText('组件库')).toBeInTheDocument();
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '生活' }));
     expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
   });
@@ -390,7 +396,7 @@ describe('nested collections', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', 'Rust 笔记');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.type(screen.getByLabelText('作者'), '影视飓风');
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / Rust 笔记' }));
@@ -417,7 +423,7 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await addEntryTo(user, '番茄工作法', 'Home / 科技');
     await addEntryTo(user, '其他条目', 'Home / 科技');
     await addEntryTo(user, '番茄日记', 'Home / 生活');
@@ -428,6 +434,7 @@ describe('nested collections', () => {
     expect(screen.getByText('番茄日记')).toBeInTheDocument();
     expect(screen.queryByText('其他条目')).not.toBeInTheDocument();
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
     expect(await screen.findByText('番茄工作法')).toBeInTheDocument();
     expect(screen.queryByText('番茄日记')).not.toBeInTheDocument();
@@ -446,19 +453,21 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await addEntryTo(user, '影视飓风', 'Home / 科技');
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '生活' }));
     expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.click(await screen.findByRole('button', { name: '编辑' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 生活' }));
     await user.click(screen.getByRole('button', { name: '保存修改' }));
     await screen.findByText('影视飓风');
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '生活' }));
     expect(await screen.findByText('影视飓风')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '科技' }));
@@ -934,6 +943,7 @@ describe('content label management', () => {
     await user.click(screen.getByRole('button', { name: '立即清除 临时标签作者' }));
     await user.click(screen.getByRole('button', { name: '永久清除' }));
     await screen.findByText('回收站是空的。');
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: 'Home' }));
     const managerToggle = await screen.findByRole('button', { name: '管理内容标签' });
     if (managerToggle.getAttribute('aria-expanded') !== 'true') await user.click(managerToggle);
@@ -967,7 +977,7 @@ describe('trash and recovery', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('老番茄')).toBeInTheDocument();
   });
 
@@ -991,7 +1001,7 @@ describe('trash and recovery', () => {
     await user.click(within(confirm).getByRole('button', { name: '永久清除' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1003,8 +1013,9 @@ describe('collection deletion', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', '科技');
     await createCollection(user, '科技', '前端');
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await addEntryTo(user, '组件库', 'Home / 科技 / 前端');
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
     await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
@@ -1032,12 +1043,13 @@ describe('collection deletion', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await addEntryTo(user, '老番茄', 'Home / 生活', 'Home / 科技');
     const entryList = screen.getByRole('list', { name: '收藏条目' });
     expect(within(entryList).getByText(/Home \/ 生活/)).toBeInTheDocument();
     expect(within(entryList).getByText(/Home \/ 科技/)).toBeInTheDocument();
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
     await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
@@ -1085,8 +1097,9 @@ describe('collection trash group', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, '科技', '前端');
     await createCollection(user, 'Home', '生活');
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await addEntryTo(user, '组件库', 'Home / 科技 / 前端', 'Home / 生活');
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
 
     await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
@@ -1107,14 +1120,16 @@ describe('collection trash group', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 科技' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
+    await openFolders(user);
     expect(await screen.findByRole('button', { name: '科技' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('组件库')).toBeInTheDocument();
     const restoredRow = screen.getByText('组件库').closest('li');
     if (!restoredRow) throw new Error('missing entry row');
     expect(restoredRow).toHaveTextContent('Home / 科技 / 前端');
     expect(restoredRow).toHaveTextContent('Home / 生活');
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
     await user.click(await screen.findByRole('button', { name: '前端' }));
     expect(await screen.findByRole('heading', { name: 'Home / 科技 / 前端' })).toBeInTheDocument();
@@ -1196,7 +1211,7 @@ describe('trash retention', () => {
     await user.click(screen.getByRole('button', { name: '回收站' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1256,7 +1271,7 @@ describe('clearing the trash', () => {
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1284,7 +1299,7 @@ describe('trash and content labels', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
     await screen.findByText('回收站是空的。');
 
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('老番茄')).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: '#美食' })).toBeInTheDocument();
   });
@@ -1298,9 +1313,10 @@ describe('trash group under a deleted collection', () => {
     await createCollection(user, 'Home', '生活');
     await createCollection(user, '生活', '科技');
     await createCollection(user, '科技', '前端');
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await addEntryTo(user, '组件库', 'Home / 生活 / 科技 / 前端');
 
+    await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
     await user.click(screen.getByRole('button', { name: '删除收藏夹' }));
     let dialog = await screen.findByRole('dialog', { name: '删除收藏夹？' });
@@ -1321,8 +1337,9 @@ describe('trash group under a deleted collection', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 科技' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
+    await openFolders(user);
     expect(await screen.findByRole('button', { name: '科技' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '全部条目' }));
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByText('组件库')).toBeInTheDocument();
     expect(screen.getByText('Home / 科技 / 前端')).toBeInTheDocument();
   });

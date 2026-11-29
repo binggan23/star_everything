@@ -13,6 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:visual": "playwright test",
+    "test:visual:update": "node scripts/capture-visual-baseline.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit:production": "node scripts/audit-production.mjs",
@@ -23,12 +25,17 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-sql": "^2.6.0",
+    "motion": "^12.43.0",
+    "ogl": "^1.0.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/typescript-checker": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
