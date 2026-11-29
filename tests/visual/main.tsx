@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from '../../src/app/App';
 import type { MetadataRecognizer } from '../../src/domain/metadata';
+import { APPEARANCE_STORAGE_KEY } from '../../src/app/appearance';
 import '../../src/styles.css';
 import { createVisualRepository } from './fixture';
 
@@ -19,11 +20,12 @@ const recognizer: MetadataRecognizer = {
 
 // Deterministic appearance: by default reduced motion, so every static scene is
 // comparable; `?motion=full` keeps it off so the transition and WebGL tests can observe
-// real motion. Surface opacity stays at its default.
+// real motion. Scenes set the theme, opacity and motion through the settings controls, so
+// the prototype capture goes through the same code path.
 const fullMotion = new URLSearchParams(window.location.search).get('motion') === 'full';
 window.localStorage.clear();
 window.localStorage.setItem(
-  'star-everything.appearance',
+  APPEARANCE_STORAGE_KEY,
   JSON.stringify({ surfaceOpacity: 91, reducedMotion: !fullMotion }),
 );
 
