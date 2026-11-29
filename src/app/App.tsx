@@ -27,7 +27,7 @@ import GradientWaves from '../components/rb/GradientWaves';
 import { useAppearance, useLightThemeClass } from './appearance';
 import { BackupPanel } from './BackupPanel';
 import { ContentLabelManager } from './ContentLabelManager';
-import { EntryForm } from './EntryForm';
+import { EntryDialog } from './EntryDialog';
 import type { EntryDraft, SubmitResult } from './EntryForm';
 import { FolderPanel } from './FolderPanel';
 import { DataTable } from './DataTable';
@@ -138,10 +138,6 @@ export function App({
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  /**
-   * The collections page keeps only the tree, the list and the row detail in its body, so
-   * its create form is mounted on demand (#23 replaces this with the shared dialog).
-   */
   const [creatingEntry, setCreatingEntry] = useState(false);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -810,42 +806,34 @@ export function App({
     </div>
   );
 
-  // The filter page keeps its always-available create form until #22/#23 move it into the
-  // shared toolbar and dialog; the collections page mounts it only when asked for.
-  const showCreateForm = creatingEntry || page === 'filter';
-  const entryForm =
-    editingEntry !== null || showCreateForm ? (
-      <EntryForm
-        key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
-        folders={folders}
-        platformLabels={platformLabels}
-        recognizer={settings?.recognizeMetadata === true ? recognizer : null}
-        initial={
-          editingEntry === null
-            ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
-            : {
-                title: editingEntry.title ?? '',
-                url: editingEntry.url ?? '',
-                author: editingEntry.author ?? '',
-                platformLabelId: editingEntry.platformLabelId ?? '',
-                contentLabels: formatContentLabels(editingEntry.contentLabels),
-                folderIds: editingEntry.folderIds,
-              }
-        }
-        submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
-        autoFocus={editingEntry !== null}
-        onSubmit={saveEntry}
-        onCancel={
-          editingEntry === null
-            ? () => setCreatingEntry(false)
-            : () => {
-                setEditingId(null);
-                setCreatingEntry(false);
-              }
-        }
-      />
-    ) : null;
-
+  // The shared create/edit dialog owns the form on every page.
+  const entryDialogOpen = creatingEntry || editingEntry !== null;
+  const entryDialogInitial =
+    editingEntry === null
+      ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
+      : {
+          title: editingEntry.title ?? '',
+          url: editingEntry.url ?? '',
+          author: editingEntry.author ?? '',
+          platformLabelId: editingEntry.platformLabelId ?? '',
+          contentLabels: formatContentLabels(editingEntry.contentLabels),
+          folderIds: editingEntry.folderIds,
+        };
+  const entryDialog = (
+    <EntryDialog
+      open={entryDialogOpen}
+      initial={entryDialogInitial}
+      folders={folders}
+      platformLabels={platformLabels}
+      recognizer={settings?.recognizeMetadata === true ? recognizer : null}
+      editing={editingEntry !== null}
+      onSubmit={saveEntry}
+      onClose={() => {
+        setCreatingEntry(false);
+        setEditingId(null);
+      }}
+    />
+  );
   const labelManagers = (
     <>
       {labelManagerToggle}
@@ -859,7 +847,6 @@ export function App({
     <div className="collection-layout">
       <div className="collection-main">
         {discoveryForm}
-        {entryForm}
         {labelManagers}
         <DataTable
           label="收藏条目"
@@ -877,7 +864,6 @@ export function App({
   const collectionsBody =
     selectedFolder === undefined ? null : (
       <>
-        {entryForm}
         <CollectionsPage
           folders={folders}
           entries={entries}
@@ -1066,6 +1052,20 @@ export function App({
                     新增收藏
                   </Button>
                 )}
+                {page === 'filter' && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      setEditingId(null);
+                      setCreatingEntry(true);
+                    }}
+                    reducedMotion={reduced}
+                  >
+                    <PlusIcon className="icon" />
+                    新增收藏
+                  </Button>
+                )}
                 {page === 'trash' && (
                   <Button
                     tone="danger"
@@ -1083,6 +1083,8 @@ export function App({
           </main>
         </div>
       )}
+
+      {entryDialog}
 
       {picker !== 'closed' && (
         <dialog
