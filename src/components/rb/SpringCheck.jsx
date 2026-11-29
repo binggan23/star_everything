@@ -137,6 +137,7 @@ export default function SpringCheck({
       aria-label={ariaLabel}
       disabled={disabled}
       className={`spring-check${className ? ` ${className}` : ''}`}
+      data-reduced={reduce ? 'true' : undefined}
       style={{
         '--sc-ink': color,
         '--sc-fill': fillColor,

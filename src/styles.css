@@ -815,6 +815,18 @@ td.dt__empty {
   --sc-gap: 0;
   min-height: 24px;
 }
+/* The settings page groups its sections; the appearance group reads top to bottom. */
+.settings-content .setting-section {
+  margin: 0;
+}
+.settings-content .settings-form {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+.settings-content .settings-form .settings-options {
+  padding-block-end: 12px;
+}
 .segmented {
   display: flex;
   gap: 2px;
@@ -823,16 +835,30 @@ td.dt__empty {
   border-radius: 9px;
   background: var(--inset);
 }
-.segmented button {
-  border: 0;
+.segmented label {
+  position: relative;
+  display: inline-flex;
   border-radius: 6px;
-  background: transparent;
   padding: 5px 10px;
   font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
 }
-.segmented button.on {
+.segmented label.on {
   background: var(--selected);
   color: var(--on-selected);
+}
+/* The native radio stays focusable (arrow keys, Space) but the segment is the surface. */
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
 }
 
 /* ---------- dialogs ---------- */
@@ -849,6 +875,11 @@ dialog {
 }
 dialog[open] {
   animation: pop 0.18s ease-out;
+}
+/* The app switch is the authority for decorative motion; the OS query is not. */
+dialog[open][data-reduced-motion='true'],
+html[data-motion='reduced'] dialog[open] {
+  animation: none;
 }
 @keyframes pop {
   from {
@@ -1695,6 +1726,10 @@ html[data-motion='reduced'] .detail-pane {
   .detail-pane[data-placement='sheet'][data-side='right'] {
     right: 11px;
   }
+}
+/* The app switch, not the OS query, is the authority for decorative motion. */
+html[data-motion='reduced'] .detail-pane {
+  animation: none;
 }
 .detail-head {
   display: flex;

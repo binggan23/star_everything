@@ -205,6 +205,7 @@ export default function WakeSlider({
     <div
       ref={rootRef}
       className={`wake-slider${className ? ` ${className}` : ''}`}
+      data-reduced={reduce ? 'true' : undefined}
       aria-disabled={disabled || undefined}
       style={{
         '--ws-fill': fillColor,

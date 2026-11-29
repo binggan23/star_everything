@@ -46,6 +46,7 @@ export function ActionDialog({ action, onClose }: ActionDialogProps) {
     <dialog
       ref={dialogRef}
       className="app-dialog"
+      data-reduced-motion={action?.reducedMotion ? 'true' : undefined}
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(event) => {

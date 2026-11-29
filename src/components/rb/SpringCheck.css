@@ -125,8 +125,7 @@
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spring-check__press {
-    transition: none;
-  }
+/* Follows the app-controlled `reducedMotion` prop instead of the OS query. */
+.spring-check[data-reduced='true'] .spring-check__press {
+  transition: none;
 }

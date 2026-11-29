@@ -93,8 +93,7 @@
   opacity: 0.6;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .wake-slider__bar {
-    transform: scaleY(var(--ws-rest)) !important;
-  }
+/* Follows the app-controlled `reducedMotion` prop instead of the OS query. */
+.wake-slider[data-reduced='true'] .wake-slider__bar {
+  transform: scaleY(var(--ws-rest)) !important;
 }

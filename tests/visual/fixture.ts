@@ -194,7 +194,10 @@ const trash: TrashItem[] = [
   },
 ];
 
-const settings: Settings = { theme: 'dark', recognizeMetadata: true };
+// Settings are the one mutable part of the fixture: appearance scenes switch the theme
+// the way a user does, and the app then reads the saved value back on the next reload.
+// Everything else stays read-only so the two sides of the comparison never drift.
+let settings: Settings = { theme: 'dark', recognizeMetadata: true };
 
 const readOnly = async (): Promise<never> => {
   throw new Error('The visual fixture is read-only.');
@@ -232,7 +235,9 @@ export function createVisualRepository(): CollectionRepository {
     // The harness never mutates: a read-only fixture keeps the two sides comparable.
     exportBackup: readOnly,
     importBackup: readOnly,
-    saveSettings: readOnly,
+    saveSettings: async (next: Settings) => {
+      settings = { ...next };
+    },
     createFolder: readOnly as (name: string, parentId: string) => Promise<FolderResult>,
     renameFolder: readOnly as (id: string, name: string) => Promise<FolderResult>,
     moveFolder: readOnly as (id: string, parentId: string) => Promise<FolderResult>,
