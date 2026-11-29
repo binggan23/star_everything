@@ -654,21 +654,23 @@ td.dt__empty {
   grid-column: 1;
   grid-row: 1;
 }
+/* The collections page body is the tree, the list and the row detail: nothing else sits
+   above the grid, so the tree and the table fill the remaining height. The create/edit
+   form (#23 replaces it with the shared dialog) is mounted on demand and scrolls with the
+   page when it is open. */
 .collection-tools {
-  /* Until #22 moves search into the table toolbar and #23 moves the entry form into the
-     shared dialog, the V1 controls sit above the grid. They keep their own bounded band
-     (native scroll, hidden chrome) so the tree and the list always get usable height
-     instead of being pushed off the page. */
   display: grid;
   flex: none;
   min-width: 0;
   gap: 12px;
-  max-height: min(212px, 30vh);
-  overflow: auto;
-  padding-inline-end: 4px;
 }
 .collection-tools > :is(.discovery, .entry-form) {
   margin-block-end: 0;
+}
+.page-body > .entry-form {
+  flex: none;
+  max-height: min(320px, 46vh);
+  overflow: auto;
 }
 .collection-main {
   display: flex;
@@ -708,13 +710,18 @@ td.dt__empty {
   gap: 8px;
 }
 .tree-footer .folder-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
-.tree-footer .folder-actions button {
-  min-height: 30px;
-  font-size: 12px;
+/* The create action is the tree's primary control: full width, specular, 18px radius. */
+.tree-footer .folder-actions .specular-button.folder-create-btn {
+  width: 100%;
+  justify-content: center;
+  gap: 7px;
+}
+.tree-footer .folder-actions > :not(.folder-create-btn) {
+  flex: 1 1 auto;
 }
 .tree-scroll {
   flex: 1;
@@ -1839,12 +1846,14 @@ dialog.filter-dialog .column-filters {
   resize: vertical;
 }
 .page-body {
+  /* The page body owns the rest of the workspace height, so a page grid inside it can fill
+     that height instead of collapsing to its content. */
+  flex: 1;
   min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-inline-end: 4px;
 }
 
 .folder-panel {

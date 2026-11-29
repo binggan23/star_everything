@@ -26,6 +26,12 @@ function openApp(options: OpenTestRepositoryOptions = {}) {
   return { ...opened, ...view };
 }
 
+/** The collections page keeps the create form off the page until the user asks for it. */
+async function openCreateForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '新增收藏' }));
+  return screen.findByLabelText('作者');
+}
+
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A row of the entry table, addressed by any of its values. */
@@ -80,7 +86,7 @@ async function createCollection(
   name: string,
 ) {
   await user.click(await screen.findByRole('button', { name: parentName }));
-  await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+  await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
   await user.type(screen.getByLabelText('名称'), name);
   await user.click(screen.getByRole('button', { name: '创建' }));
   await screen.findByRole('button', { name });
@@ -119,6 +125,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), 'https://www.bilibili.com/video/BV1xx411c7mD');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -133,6 +140,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -145,6 +153,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), 'https://space.bilibili.com/546195');
     await user.type(screen.getByLabelText('作者'), '老番茄');
@@ -162,6 +171,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '   ');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -180,6 +190,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     const url = 'https://www.douyin.com/video/7300000000000000000';
 
     for (const expectedCount of [1, 2]) {
@@ -193,6 +204,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '影视飓风');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -209,6 +221,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     const first = openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), 'https://www.xiaohongshu.com/explore/123');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -228,6 +241,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老师好我叫何同学');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -247,6 +261,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -272,7 +287,7 @@ describe('nested collections', () => {
     await user.click(screen.getByRole('button', { name: 'Home' }));
     await screen.findByRole('heading', { name: 'Home' });
 
-    await user.click(screen.getByRole('button', { name: '新建子收藏夹' }));
+    await user.click(screen.getByRole('button', { name: '新增收藏夹' }));
     await user.type(screen.getByLabelText('名称'), '科技');
     await user.click(screen.getByRole('button', { name: '创建' }));
 
@@ -289,12 +304,12 @@ describe('nested collections', () => {
     await screen.findByRole('heading', { name: 'Home' });
 
     await user.click(screen.getByRole('button', { name: 'Home' }));
-    await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+    await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
     await user.type(screen.getByLabelText('名称'), '科技');
     await user.click(screen.getByRole('button', { name: '创建' }));
     await user.click(await screen.findByRole('button', { name: '科技' }));
 
-    await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+    await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
     await user.type(screen.getByLabelText('名称'), '前端');
     await user.click(screen.getByRole('button', { name: '创建' }));
     await user.click(await screen.findByRole('button', { name: '前端' }));
@@ -481,7 +496,7 @@ describe('nested collections', () => {
     await user.type(search, '番茄');
     expect(await entryRow('番茄工作法')).toBeInTheDocument();
     expect(await entryRow('番茄日记')).toBeInTheDocument();
-    expectNoEntryRow('其他条目');
+    await waitFor(() => expectNoEntryRow('其他条目'));
 
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
@@ -489,10 +504,13 @@ describe('nested collections', () => {
     expectNoEntryRow('番茄日记');
     expectNoEntryRow('其他条目');
 
+    // The search is still shared state: clearing it on 筛选页 brings every match back,
+    // including the one filed under the other collection.
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.clear(screen.getByRole('searchbox', { name: '搜索' }));
     expect(await entryRow('其他条目')).toBeInTheDocument();
     expect(await entryRow('番茄工作法')).toBeInTheDocument();
-    expectNoEntryRow('番茄日记');
+    expect(await entryRow('番茄日记')).toBeInTheDocument();
   });
 
   it("changes an entry's collections by editing its memberships", async () => {
@@ -541,7 +559,7 @@ describe('nested collections', () => {
     name: string,
   ) {
     await user.click(await screen.findByRole('button', { name: parentName }));
-    await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+    await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
     await user.type(screen.getByLabelText('名称'), name);
     await user.click(screen.getByRole('button', { name: '创建' }));
     await screen.findByRole('button', { name });
@@ -549,8 +567,10 @@ describe('nested collections', () => {
 });
 describe('labels and discovery', () => {
   it('offers the seeded platform labels as filters', async () => {
+    const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     expect(await screen.findByRole('checkbox', { name: 'Bilibili' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '抖音' })).toBeInTheDocument();
@@ -561,6 +581,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.click(screen.getByRole('button', { name: '管理平台标签' }));
     await user.type(screen.getByLabelText('新平台标签'), 'YouTube');
@@ -589,6 +610,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('标题'), 'React 教程');
     await user.type(screen.getByLabelText('网址'), 'https://www.bilibili.com/video/BV1react');
@@ -617,6 +639,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     for (const [title, author, labels] of [
       ['第一篇', '作者一', '#音乐 #生活'],
@@ -638,6 +661,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     for (const [title, author, labels] of [
       ['第一篇', '作者一', '#音乐 #生活'],
@@ -674,6 +698,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('标题'), 'React 深入');
     await user.type(screen.getByLabelText('网址'), 'https://Example.com/Course');
@@ -709,6 +734,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('标题'), 'React 入门');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -756,6 +782,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     const entries = [
       { title: 'React 前端', author: 'Alice', platform: 'Bilibili', labels: '#前端' },
@@ -801,6 +828,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('标题'), '一期作品');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -831,6 +859,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     const first = openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.click(screen.getByRole('button', { name: '管理平台标签' }));
     await user.type(screen.getByLabelText('新平台标签'), 'YouTube');
@@ -853,10 +882,12 @@ describe('labels and discovery', () => {
 
     openApp({ databasePath: first.databasePath, directory: first.directory });
 
+    // The collections page shows the labels in its rows; the reusable filters live on 筛选页.
     const row = await entryRow('旅行 Vlog');
     expect(within(row).getByText('YouTube')).toBeInTheDocument();
     expect(within(row).getByText('#旅行')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'YouTube' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    expect(await screen.findByRole('checkbox', { name: 'YouTube' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '#旅行' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Bilibili' })).toBeInTheDocument();
   });
@@ -865,6 +896,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('标题'), '留在这里');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -890,6 +922,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.click(screen.getByRole('button', { name: '管理平台标签' }));
     await user.click(screen.getByRole('button', { name: '添加平台标签' }));
@@ -905,6 +938,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('标题'), '保留作品');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -938,6 +972,7 @@ describe('content label management', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.type(screen.getByLabelText('作者'), '标签作者');
     await user.type(screen.getByLabelText('内容标签'), '#前端');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -960,10 +995,12 @@ describe('content label management', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.type(screen.getByLabelText('作者'), '标签作者');
     await user.type(screen.getByLabelText('内容标签'), '#保留');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('标签作者');
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.click(screen.getByRole('button', { name: '管理内容标签' }));
     await screen.findByRole('button', { name: '删除 #保留' });
     await user.click(screen.getByRole('button', { name: '删除 #保留' }));
@@ -990,8 +1027,8 @@ describe('content label management', () => {
     await user.click(screen.getByRole('button', { name: '立即清除 临时标签作者' }));
     await user.click(screen.getByRole('button', { name: '永久清除' }));
     await screen.findByText('回收站是空的。');
-    await openFolders(user);
-    await user.click(screen.getByRole('button', { name: 'Home' }));
+    // The reusable label filters and their manager live on 筛选页.
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     const managerToggle = await screen.findByRole('button', { name: '管理内容标签' });
     if (managerToggle.getAttribute('aria-expanded') !== 'true') await user.click(managerToggle);
 
@@ -1006,6 +1043,7 @@ describe('trash and recovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1031,6 +1069,7 @@ describe('trash and recovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '影视飓风');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1183,6 +1222,7 @@ describe('trash retention', () => {
     let today = new Date('2025-01-01T00:00:00.000Z');
     const app = openApp({ now: () => today });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('作者'), '按时清理');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await discardEntry(user, '按时清理');
@@ -1204,6 +1244,7 @@ describe('trash retention', () => {
     let today = new Date('2025-01-01T00:00:00.000Z');
     const first = openApp({ now: () => today });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1230,6 +1271,7 @@ describe('trash retention', () => {
     let today = new Date('2025-01-01T00:00:00.000Z');
     const first = openApp({ now: () => today });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1256,6 +1298,7 @@ describe('permanent cleanup', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('作者'), '影视飓风');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1285,6 +1328,7 @@ describe('clearing the trash', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     for (const author of ['老番茄', '影视飓风']) {
       await user.type(screen.getByLabelText('作者'), author);
@@ -1312,6 +1356,7 @@ describe('trash and content labels', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.type(screen.getByLabelText('内容标签'), '#美食');
@@ -1391,6 +1436,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('标题'), '一篇观察');
     await user.type(screen.getByLabelText('网址'), 'https://example.com/notes');
     await user.type(screen.getByLabelText('作者'), '林间来信');
@@ -1420,6 +1466,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
 
     await user.type(screen.getByLabelText('网址'), 'https://example.com/older');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1470,6 +1517,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('网址'), 'https://example.com/keyboard');
     await user.type(screen.getByLabelText('作者'), '键盘作者');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1493,6 +1541,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('作者'), '空格作者');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     const row = await screen.findByRole('row', { name: /空格作者/ });
@@ -1506,6 +1555,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('作者'), '待回收作者');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     const detail = await openDetailOf(user, '待回收作者');
@@ -1526,6 +1576,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('作者'), '原名字');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     const detail = await openDetailOf(user, '原名字');
@@ -1580,6 +1631,7 @@ describe('collection tree', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await createCollection(user, 'Home', '科技');
     await user.click(await screen.findByRole('button', { name: '科技' }));
     await createCollection(user, '科技', '前端');
@@ -1617,6 +1669,7 @@ describe('row detail placement', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('作者'), '布局作者');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await screen.findByRole('row', { name: /布局作者/ });

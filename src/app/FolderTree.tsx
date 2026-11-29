@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import type { Folder } from '../data/collectionRepository';
-import { buildFolderTree } from '../domain/collection';
+import { buildFolderTree, folderPath } from '../domain/collection';
 import type { FolderNode } from '../domain/collection';
 import { FolderIcon, FolderOpenIcon, MoreIcon } from '../components/icons';
 import { Check } from '../components/Check';
@@ -56,7 +56,20 @@ export function FolderTree({
   label = '收藏夹目录',
   reducedMotion,
 }: FolderTreeProps) {
-  const roots = useMemo(() => buildFolderTree(folders), [folders]);
+  // Siblings follow the prototype's order: shorter paths first, then the full path in
+  // `localeCompare` order, so a tree reads the same as the finalized reference.
+  const roots = useMemo(() => {
+    const paths = new Map(folders.map((folder) => [folder.id, folderPath(folders, folder.id)]));
+    const ordered = folders.slice().sort((left, right) => {
+      const leftPath = paths.get(left.id) ?? '';
+      const rightPath = paths.get(right.id) ?? '';
+      return (
+        leftPath.split(' / ').length - rightPath.split(' / ').length ||
+        leftPath.localeCompare(rightPath)
+      );
+    });
+    return buildFolderTree(ordered);
+  }, [folders]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
 
   const toggle = (folderId: string) =>

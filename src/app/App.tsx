@@ -19,7 +19,7 @@ import type { Settings } from '../domain/settings';
 import { Button } from '../components/Button';
 import { Orb } from '../components/Orb';
 import { PagePreview } from '../components/PagePreview';
-import { TrashIcon } from '../components/icons';
+import { PlusIcon, TrashIcon } from '../components/icons';
 import CardSwap, { Card } from '../components/rb/CardSwap';
 import GooeyNav from '../components/rb/GooeyNav';
 import GradientWaves from '../components/rb/GradientWaves';
@@ -137,6 +137,11 @@ export function App({
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /**
+   * The collections page keeps only the tree, the list and the row detail in its body, so
+   * its create form is mounted on demand (#23 replaces this with the shared dialog).
+   */
+  const [creatingEntry, setCreatingEntry] = useState(false);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [replaceCount, setReplaceCount] = useState(0);
@@ -483,6 +488,7 @@ export function App({
       }
 
       setEditingId(null);
+      setCreatingEntry(false);
       reload();
       return { saved: true };
     },
@@ -818,30 +824,41 @@ export function App({
     </div>
   );
 
-  const entryForm = (
-    <EntryForm
-      key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
-      folders={folders}
-      platformLabels={platformLabels}
-      recognizer={settings?.recognizeMetadata === true ? recognizer : null}
-      initial={
-        editingEntry === null
-          ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
-          : {
-              title: editingEntry.title ?? '',
-              url: editingEntry.url ?? '',
-              author: editingEntry.author ?? '',
-              platformLabelId: editingEntry.platformLabelId ?? '',
-              contentLabels: formatContentLabels(editingEntry.contentLabels),
-              folderIds: editingEntry.folderIds,
-            }
-      }
-      submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
-      autoFocus={editingEntry !== null}
-      onSubmit={saveEntry}
-      onCancel={editingEntry === null ? undefined : () => setEditingId(null)}
-    />
-  );
+  // The filter page keeps its always-available create form until #22/#23 move it into the
+  // shared toolbar and dialog; the collections page mounts it only when asked for.
+  const showCreateForm = creatingEntry || page === 'filter';
+  const entryForm =
+    editingEntry !== null || showCreateForm ? (
+      <EntryForm
+        key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
+        folders={folders}
+        platformLabels={platformLabels}
+        recognizer={settings?.recognizeMetadata === true ? recognizer : null}
+        initial={
+          editingEntry === null
+            ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
+            : {
+                title: editingEntry.title ?? '',
+                url: editingEntry.url ?? '',
+                author: editingEntry.author ?? '',
+                platformLabelId: editingEntry.platformLabelId ?? '',
+                contentLabels: formatContentLabels(editingEntry.contentLabels),
+                folderIds: editingEntry.folderIds,
+              }
+        }
+        submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
+        autoFocus={editingEntry !== null}
+        onSubmit={saveEntry}
+        onCancel={
+          editingEntry === null
+            ? () => setCreatingEntry(false)
+            : () => {
+                setEditingId(null);
+                setCreatingEntry(false);
+              }
+        }
+      />
+    ) : null;
 
   const labelManagers = (
     <>
@@ -874,11 +891,7 @@ export function App({
   const collectionsBody =
     selectedFolder === undefined ? null : (
       <>
-        <div className="collection-tools">
-          {discoveryForm}
-          {entryForm}
-          {labelManagers}
-        </div>
+        {entryForm}
         <CollectionsPage
           folders={folders}
           entries={entries}
@@ -1025,6 +1038,7 @@ export function App({
                   if (next !== undefined) {
                     setPage(next.id);
                     setEditingId(null);
+                    setCreatingEntry(false);
                   }
                 }}
               />
@@ -1038,6 +1052,20 @@ export function App({
                 {isCollectionPage && <p className="sub">{`${visibleEntries.length} 条收藏`}</p>}
               </div>
               <div className="head-actions">
+                {page === 'folders' && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      setEditingId(null);
+                      setCreatingEntry(true);
+                    }}
+                    reducedMotion={reduced}
+                  >
+                    <PlusIcon className="icon" />
+                    新增收藏
+                  </Button>
+                )}
                 {page === 'trash' && (
                   <Button
                     tone="danger"

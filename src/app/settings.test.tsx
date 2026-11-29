@@ -77,6 +77,7 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
 
   await user.click(screen.getByRole('button', { name: '筛选页' }));
   expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
   expect(await entryRow('手动收藏的作者')).toBeInTheDocument();
@@ -106,7 +107,7 @@ function captureDownload() {
 
 async function createFolder(user: User, parent: string, name: string) {
   await user.click(await screen.findByRole('button', { name: parent }));
-  await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+  await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
   await user.type(screen.getByLabelText('名称'), name);
   await user.click(screen.getByRole('button', { name: '创建' }));
   await screen.findByRole('button', { name });
@@ -122,6 +123,8 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   await user.selectOptions(screen.getByLabelText('平台标签'), 'Bilibili');
   await user.type(screen.getByLabelText('内容标签'), '#笔记');
   await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
+  // The backup test files entries from 筛选页, which keeps its always-available form.
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
   await user.type(screen.getByLabelText('作者'), '留存作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
   await entryRow('留存作者');
@@ -178,7 +181,18 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   );
 });
 
+/**
+ * The collections page opens its create form from the page head; 筛选页 keeps it mounted,
+ * so the action only runs when the form is not already on screen.
+ */
+async function openCreateForm(user: User) {
+  if (screen.queryByLabelText('作者') !== null) return;
+  await user.click(screen.getByRole('button', { name: '新增收藏' }));
+  await screen.findByLabelText('作者');
+}
+
 async function addAuthor(user: User, author: string, url?: string, label?: string) {
+  await openCreateForm(user);
   if (url !== undefined) await user.type(screen.getByLabelText('网址'), url);
   if (label !== undefined) await user.type(screen.getByLabelText('内容标签'), label);
   await user.type(screen.getByLabelText('作者'), author);
@@ -281,6 +295,7 @@ it('replaces the entire local state only after confirmation and restores a delet
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: '原收藏夹' })).not.toBeInTheDocument(),
   );
+  await openFolders(user);
   await addAuthor(user, '备份中的作者');
   await openSettings(user);
   await user.click(screen.getByRole('radio', { name: '浅色' }));
