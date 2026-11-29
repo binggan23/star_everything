@@ -27,6 +27,7 @@ export type FolderTreeProps = {
 
 type Context = {
   selectedId: string | null;
+  folders: readonly Folder[];
   counts: ReadonlyMap<string, number> | undefined;
   onSelect: ((folderId: string) => void) | undefined;
   onMenu: ((folderId: string, origin: HTMLElement) => void) | undefined;
@@ -93,6 +94,7 @@ export function FolderTree({
 
   const context: Context = {
     selectedId,
+    folders,
     counts,
     onSelect,
     onMenu,
@@ -165,6 +167,7 @@ function TreeNode({
           <Check
             className="ftree__spring"
             label={folder.name}
+            ariaLabel={folderPath(context.folders, folder.id)}
             checked={selected}
             onChange={() => context.onToggleValue?.(folder.id)}
             boxSize={18}

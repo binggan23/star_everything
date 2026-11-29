@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import type { PlatformLabel } from '../data/collectionRepository';
-import { folderPath } from '../domain/collection';
 import type { Folder } from '../data/collectionRepository';
 import type { MetadataRecognizer, RecognitionProblem } from '../domain/metadata';
+import { Button } from '../components/Button';
+import { XIcon } from '../components/icons';
+import { FolderTree } from './FolderTree';
 import { SEEDED_PLATFORM_LABEL_IDS } from '../domain/platforms';
 
 export type EntryDraft = {
@@ -43,7 +45,6 @@ export function EntryForm({
   const authorId = useId();
   const platformId = useId();
   const contentLabelsId = useId();
-  const folderId = useId();
   const shareId = useId();
   const errorId = useId();
   const urlRef = useRef<HTMLInputElement>(null);
@@ -115,6 +116,8 @@ export function EntryForm({
         };
       });
       setRecognitionMessage(result.problem === null ? '已识别' : describeProblem(result.problem));
+    } catch {
+      setRecognitionMessage('识别失败，请手动填写。');
     } finally {
       setRecognizing(false);
     }
@@ -148,42 +151,46 @@ export function EntryForm({
   const recognitionStatus = recognizing ? '识别中…' : recognitionMessage;
 
   return (
-    <form className="entry-form" onSubmit={handleSubmit} noValidate>
+    <form className="entry-form dialog-form-body" onSubmit={handleSubmit} noValidate>
+      <header className="dialog-head">
+        <h1 id="entry-dialog-title">{submitLabel === '保存修改' ? '编辑收藏' : '新增收藏'}</h1>
+        <button type="button" className="icon-button" aria-label="关闭" onClick={onCancel}>
+          <XIcon className="icon" />
+        </button>
+      </header>{' '}
       {recognizer !== null && (
         <div className="field field-wide">
           <label htmlFor={shareId}>分享网址或文案</label>
-          <textarea
-            id={shareId}
-            name="shareText"
-            rows={2}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={shareText}
-            onChange={(event) => {
-              setShareText(event.target.value);
-              setRecognitionMessage(null);
-            }}
-          />
-          <div className="share-actions">
-            <button
+          <div className="share-input-row">
+            <textarea
+              id={shareId}
+              name="shareText"
+              rows={1}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={shareText}
+              onChange={(event) => {
+                setShareText(event.target.value);
+                setRecognitionMessage(null);
+              }}
+            />
+            <Button
               type="button"
-              className="secondary"
               disabled={recognizing}
               aria-busy={recognizing}
               onClick={handleRecognize}
             >
-              识别
-            </button>
-            {recognitionStatus !== null && (
-              <p className="share-status" role="status">
-                {recognitionStatus}
-              </p>
-            )}
+              提取网址
+            </Button>
           </div>
+          {recognitionStatus !== null && (
+            <p className="share-status" role="status">
+              {recognitionStatus}
+            </p>
+          )}
         </div>
       )}
-
       <div className="field field-wide">
         <label htmlFor={titleId}>标题</label>
         <input
@@ -195,8 +202,7 @@ export function EntryForm({
           onChange={(event) => update('title', event.target.value)}
         />
       </div>
-
-      <div className="field">
+      <div className="field field-wide">
         <label htmlFor={urlId}>网址</label>
         <input
           ref={urlRef}
@@ -214,7 +220,6 @@ export function EntryForm({
           onChange={(event) => update('url', event.target.value)}
         />
       </div>
-
       <div className="field">
         <label htmlFor={authorId}>作者</label>
         <input
@@ -228,7 +233,6 @@ export function EntryForm({
           onChange={(event) => update('author', event.target.value)}
         />
       </div>
-
       <div className="field">
         <label htmlFor={platformId}>平台标签</label>
         <select
@@ -245,8 +249,7 @@ export function EntryForm({
           ))}
         </select>
       </div>
-
-      <div className="field">
+      <div className="field field-wide">
         <label htmlFor={contentLabelsId}>内容标签</label>
         <input
           id={contentLabelsId}
@@ -260,41 +263,32 @@ export function EntryForm({
           onChange={(event) => update('contentLabels', event.target.value)}
         />
       </div>
-
-      <fieldset className="field folder-field">
-        <legend>收藏夹</legend>
-        {folders.map((folder) => {
-          const id = `${folderId}-${folder.id}`;
-          return (
-            <span key={folder.id} className="folder-choice">
-              <input
-                id={id}
-                type="checkbox"
-                checked={draft.folderIds.includes(folder.id)}
-                onChange={() => toggleFolder(folder.id)}
-              />
-              <label htmlFor={id}>{folderPath(folders, folder.id)}</label>
-            </span>
-          );
-        })}
-      </fieldset>
-
+      <details open className="field field-wide assignment-disclosure">
+        <summary>收藏夹</summary>
+        <FolderTree
+          folders={folders}
+          selectedId={null}
+          onSelect={() => undefined}
+          values={draft.folderIds}
+          onToggleValue={toggleFolder}
+          label="收藏夹归属"
+        />
+      </details>
       {invalid && (
         <p id={errorId} className="form-error">
           {error}
         </p>
       )}
-
-      <div className="form-actions">
-        <button type="submit" className="primary">
-          {submitLabel}
-        </button>
+      <footer className="form-actions dialog-actions">
         {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel}>
+          <Button type="button" onClick={onCancel}>
             取消
-          </button>
+          </Button>
         )}
-      </div>
+        <Button type="submit" tone="primary">
+          {submitLabel}
+        </Button>
+      </footer>
     </form>
   );
 }
