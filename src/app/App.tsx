@@ -26,7 +26,7 @@ import GradientWaves from '../components/rb/GradientWaves';
 import { useAppearance, useLightThemeClass } from './appearance';
 import { BackupPanel } from './BackupPanel';
 import { ContentLabelManager } from './ContentLabelManager';
-import { EntryForm } from './EntryForm';
+import { EntryDialog } from './EntryDialog';
 import type { EntryDraft, SubmitResult } from './EntryForm';
 import { FolderPanel } from './FolderPanel';
 import { EntryDetail } from './EntryDetail';
@@ -138,14 +138,11 @@ export function App({
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  /**
-   * The collections page keeps only the tree, the list and the row detail in its body, so
-   * its create form is mounted on demand (#23 replaces this with the shared dialog).
-   */
   const [creatingEntry, setCreatingEntry] = useState(false);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [replaceCount, setReplaceCount] = useState(0);
+  const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
 
   // ---- entry screen, page and picker ----
   const [view, setView] = useState<'entry' | 'workspace'>('entry');
@@ -178,8 +175,6 @@ export function App({
     async function load() {
       try {
         await repository.init();
-        const scope =
-          page === 'filter' || selectedFolderId === null ? {} : { folderIds: [selectedFolderId] };
         const [
           nextEntries,
           nextFolders,
@@ -188,7 +183,7 @@ export function App({
           nextTrashItems,
           nextSettings,
         ] = await Promise.all([
-          repository.listEntries(scope),
+          repository.listEntries(),
           repository.listFolders(),
           repository.listPlatformLabels(),
           repository.listContentLabels(),
@@ -485,42 +480,36 @@ export function App({
   );
 
   const createFolder = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.createFolder(name, selectedFolderId);
+    async (folderId: string, name: string): Promise<string | null> => {
+      const result = await repository.createFolder(name, folderId);
       if (!result.ok) return folderErrorMessage(result.error);
-
+      setSelectedFolderId(folderId);
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const renameFolder = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.renameFolder(selectedFolderId, name);
+    async (folderId: string, name: string): Promise<string | null> => {
+      const result = await repository.renameFolder(folderId, name);
       if (!result.ok) return folderErrorMessage(result.error);
 
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const moveFolder = useCallback(
-    async (parentId: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.moveFolder(selectedFolderId, parentId);
+    async (folderId: string, parentId: string): Promise<string | null> => {
+      const result = await repository.moveFolder(folderId, parentId);
       if (!result.ok) return folderErrorMessage(result.error);
 
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const createPlatformLabel = useCallback(
@@ -560,16 +549,21 @@ export function App({
   );
 
   const deleteFolder = useCallback(
-    async (mode: FolderDeleteMode): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      await repository.deleteFolder(selectedFolderId, mode);
-      setSelectedFolderId(HOME_FOLDER_ID);
-      setEditingId(null);
-      reload();
-      return null;
+    async (folderId: string, mode: FolderDeleteMode): Promise<string | null> => {
+      if (folderId === HOME_FOLDER_ID) return folderErrorMessage('INVALID_MOVE');
+      try {
+        await repository.deleteFolder(folderId, mode);
+        const removed = collectFolderSubtree(folders, [folderId]);
+        if (selectedFolderId !== null && removed.has(selectedFolderId))
+          setSelectedFolderId(HOME_FOLDER_ID);
+        setEditingId(null);
+        reload();
+        return null;
+      } catch {
+        return '无法删除收藏夹，请重试。';
+      }
     },
-    [repository, selectedFolderId, reload],
+    [repository, selectedFolderId, folders, reload],
   );
 
   const deletePlatformLabel = useCallback(
@@ -692,15 +686,16 @@ export function App({
     }));
 
   const labelManagerToggle = (
-    <button
+    <Button
       type="button"
       className="secondary label-manager-toggle"
       aria-expanded={managingLabels}
       aria-controls={labelManagerId}
       onClick={() => setManagingLabels((current) => !current)}
+      reducedMotion={reduced}
     >
       管理平台标签
-    </button>
+    </Button>
   );
   const labelManager = managingLabels && (
     <div id={labelManagerId}>
@@ -713,15 +708,16 @@ export function App({
     </div>
   );
   const contentLabelManagerToggle = (
-    <button
+    <Button
       type="button"
       className="secondary label-manager-toggle"
       aria-expanded={managingContentLabels}
       aria-controls={contentLabelManagerId}
       onClick={() => setManagingContentLabels((current) => !current)}
+      reducedMotion={reduced}
     >
       管理内容标签
-    </button>
+    </Button>
   );
   const contentLabelManager = managingContentLabels && (
     <div id={contentLabelManagerId}>
@@ -755,89 +751,88 @@ export function App({
         key={selectedFolder.id}
         folders={folders}
         folder={selectedFolder}
-        entryCount={entries.length}
+        entries={entries}
         onCreate={createFolder}
         onRename={renameFolder}
         onMove={moveFolder}
         onDelete={deleteFolder}
         reducedMotion={reduced}
+        requestFolderId={folderMenuId}
+        onRequestHandled={() => setFolderMenuId(null)}
       />
     </div>
   );
 
-  // The filter page keeps its always-available create form until #22/#23 move it into the
-  // shared toolbar and dialog; the collections page mounts it only when asked for.
-  const showCreateForm = creatingEntry;
-  const entryForm =
-    editingEntry !== null || showCreateForm ? (
-      <EntryForm
-        key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
-        folders={folders}
-        platformLabels={platformLabels}
-        recognizer={settings?.recognizeMetadata === true ? recognizer : null}
-        initial={
-          editingEntry === null
-            ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
-            : {
-                title: editingEntry.title ?? '',
-                url: editingEntry.url ?? '',
-                author: editingEntry.author ?? '',
-                platformLabelId: editingEntry.platformLabelId ?? '',
-                contentLabels: formatContentLabels(editingEntry.contentLabels),
-                folderIds: editingEntry.folderIds,
-              }
-        }
-        submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
-        autoFocus={editingEntry !== null}
-        onSubmit={saveEntry}
-        onCancel={
-          editingEntry === null
-            ? () => setCreatingEntry(false)
-            : () => {
-                setEditingId(null);
-                setCreatingEntry(false);
-              }
-        }
-      />
-    ) : null;
+  // The shared create/edit dialog owns the form on every page.
+  const entryDialogOpen = creatingEntry || editingEntry !== null;
+  const entryDialogInitial =
+    editingEntry === null
+      ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
+      : {
+          title: editingEntry.title ?? '',
+          url: editingEntry.url ?? '',
+          author: editingEntry.author ?? '',
+          platformLabelId: editingEntry.platformLabelId ?? '',
+          contentLabels: formatContentLabels(editingEntry.contentLabels),
+          folderIds: editingEntry.folderIds,
+        };
+  const entryDialog = (
+    <EntryDialog
+      open={entryDialogOpen}
+      initial={entryDialogInitial}
+      folders={folders}
+      platformLabels={platformLabels}
+      recognizer={settings?.recognizeMetadata === true ? recognizer : null}
+      editing={editingEntry !== null}
+      onSubmit={saveEntry}
+      onClose={() => {
+        setCreatingEntry(false);
+        setEditingId(null);
+      }}
+    />
+  );
+  const labelManagers = (
+    <>
+      {labelManagerToggle}
+      {contentLabelManagerToggle}
+      {labelManager}
+      {contentLabelManager}
+    </>
+  );
 
   const filterBody = (
-    <>
-      {entryForm}
-      <FilterPage
-        entries={entries}
-        rows={visibleEntries}
-        folders={folders}
-        columns={columns}
-        options={allColumnOptions}
-        filters={filters}
-        sort={sort}
-        query={searchQuery}
-        detail={detail?.kind === 'entry' ? detail : null}
-        reducedMotion={reduced}
-        empty={emptyMessage}
-        onSearch={setSearchQuery}
-        onApplyColumn={applyColumn}
-        onRemoveFilter={removeFilter}
-        onClearFilters={() => {
-          setSearchQuery('');
-          setFilters({});
-        }}
-        onActivateEntry={openDetail}
-        onCloseDetail={closeDetail}
-        onEdit={(id) => {
-          setDetail(null);
-          setEditingId(id);
-        }}
-        onDiscard={(id) => void deleteEntry(id)}
-      />
-    </>
+    <FilterPage
+      entries={entries}
+      rows={visibleEntries}
+      folders={folders}
+      columns={entryColumns(folders)}
+      options={allColumnOptions}
+      filters={filters}
+      sort={sort}
+      query={searchQuery}
+      detail={detail}
+      reducedMotion={reduced}
+      empty={emptyMessage}
+      onSearch={setSearchQuery}
+      onApplyColumn={applyColumn}
+      onRemoveFilter={removeFilter}
+      onClearFilters={() => {
+        setSearchQuery('');
+        setFilters({});
+      }}
+      onActivateEntry={openDetail}
+      onCloseDetail={closeDetail}
+      onEdit={(id) => {
+        setDetail(null);
+        setEditingId(id);
+      }}
+      onDiscard={(id) => void deleteEntry(id)}
+    />
   );
 
   const collectionsBody =
     selectedFolder === undefined ? null : (
       <>
-        {entryForm}
         <CollectionsPage
           folders={folders}
           entries={entries}
@@ -847,6 +842,11 @@ export function App({
             setSelectedFolderId(folderId);
             setEditingId(null);
             setDetail(null);
+          }}
+          onMenuFolder={(folderId, origin) => {
+            setFolderMenuId(folderId);
+            // Keep the row selection unchanged; FolderPanel captures this invoker before opening.
+            origin.focus();
           }}
           treeFooter={folderFooter}
           onActivateEntry={openDetail}
@@ -861,6 +861,23 @@ export function App({
         />
       </>
     );
+
+  const settingsLabelSection = (
+    <EdgeSurface
+      as="section"
+      className="setting-section"
+      aria-labelledby="settings-labels-heading"
+      reducedMotion={reduced}
+    >
+      <h2 id="settings-labels-heading">标签</h2>
+      <div className="setting-line settings-options">
+        {labelManagerToggle}
+        {contentLabelManagerToggle}
+      </div>
+      {labelManager}
+      {contentLabelManager}
+    </EdgeSurface>
+  );
 
   const pageBody =
     status === 'loading' ? (
@@ -892,7 +909,10 @@ export function App({
           await repository.saveSettings(next);
           setSettings(next);
         }}
+        onOpenTrash={() => setPage('trash')}
+        trashCount={trashItems.length}
       >
+        {settingsLabelSection}
         <BackupPanel
           reducedMotion={reduced}
           onExport={repository.exportBackup}
@@ -907,18 +927,6 @@ export function App({
             reload();
           }}
         />
-        <EdgeSurface as="section" className="setting-section" reducedMotion={reduced}>
-          <h2>管理</h2>
-          <div className="setting-line settings-options">
-            {labelManagerToggle}
-            {contentLabelManagerToggle}
-            <button type="button" className="secondary" onClick={() => setPage('trash')}>
-              管理回收站
-            </button>
-          </div>
-          {labelManager}
-          {contentLabelManager}
-        </EdgeSurface>
       </SettingsPage>
     ) : page === 'trash' ? (
       <TrashPanel
@@ -1012,10 +1020,24 @@ export function App({
             <div className="page-head">
               <div>
                 <h1>{heading}</h1>
-                {isCollectionPage && <p className="sub">{`${entries.length} 条收藏`}</p>}
+                {isCollectionPage && <p className="sub">{`${visibleEntries.length} 条收藏`}</p>}
               </div>
               <div className="head-actions">
-                {(page === 'folders' || page === 'filter') && (
+                {page === 'folders' && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      setEditingId(null);
+                      setCreatingEntry(true);
+                    }}
+                    reducedMotion={reduced}
+                  >
+                    <PlusIcon className="icon" />
+                    新增收藏
+                  </Button>
+                )}
+                {page === 'filter' && (
                   <Button
                     tone="primary"
                     onClick={() => {
@@ -1046,6 +1068,8 @@ export function App({
           </main>
         </div>
       )}
+
+      {entryDialog}
 
       {picker !== 'closed' && (
         <dialog

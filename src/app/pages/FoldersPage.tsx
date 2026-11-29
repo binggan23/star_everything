@@ -17,6 +17,7 @@ export type CollectionsPageProps = {
   visibleEntries: readonly Entry[];
   selectedFolderId: string;
   onSelectFolder: (folderId: string) => void;
+  onMenuFolder?: (folderId: string, origin: HTMLElement) => void;
   /** Folder management keeps its existing controls here until #24 replaces them. */
   treeFooter?: ReactNode;
   onActivateEntry: (entry: Entry, origin: HTMLElement) => void;
@@ -41,6 +42,7 @@ export function CollectionsPage({
   visibleEntries,
   selectedFolderId,
   onSelectFolder,
+  onMenuFolder,
   treeFooter,
   onActivateEntry,
   empty,
@@ -114,6 +116,7 @@ export function CollectionsPage({
             counts={counts}
             selectedId={selectedFolderId}
             onSelect={onSelectFolder}
+            onMenu={onMenuFolder}
             reducedMotion={reducedMotion}
           />
         </div>

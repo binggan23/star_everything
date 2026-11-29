@@ -174,14 +174,16 @@ describe('page picker shortcut', () => {
     await user.keyboard('{Enter}');
     await screen.findByRole('heading', { name: 'Home' });
 
-    // Typing must not be intercepted wherever a text control lives; 筛选页 keeps the form.
+    // Typing must not be intercepted inside the shared entry dialog.
     await user.click(screen.getByRole('button', { name: '筛选页' }));
     await user.click(screen.getByRole('button', { name: '新增收藏' }));
-    const authorField = screen.getByLabelText('作者');
+    const dialog = await screen.findByRole('dialog', { name: '新增收藏' });
+    const authorField = within(dialog).getByLabelText('作者');
     await user.click(authorField);
     await user.keyboard('{Control>}k{/Control}');
 
     expect(screen.queryByRole('dialog', { name: '选择页面' })).not.toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
     expect(authorField).toHaveFocus();
   });
 
@@ -270,8 +272,10 @@ describe('existing entry points', () => {
     await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByRole('searchbox', { name: '搜索' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '新增收藏' }));
-    expect(screen.getByLabelText('作者')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '保存条目' })).toBeInTheDocument();
+    const entryDialog = await screen.findByRole('dialog', { name: '新增收藏' });
+    expect(within(entryDialog).getByLabelText('作者')).toBeInTheDocument();
+    expect(within(entryDialog).getByRole('button', { name: '保存收藏' })).toBeInTheDocument();
+    await user.click(within(entryDialog).getByRole('button', { name: '取消' }));
     await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 
     await user.click(screen.getByRole('button', { name: '回收站' }));

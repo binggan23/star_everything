@@ -50,7 +50,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByLabelText('标题')).toHaveValue('【4K】三分钟学会红烧肉');
     expect(screen.getByLabelText('作者')).toHaveValue('老番茄');
@@ -66,7 +66,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('平台要求验证，请手动填写标题和作者。')).toBeInTheDocument();
     expect(screen.getByLabelText('标题')).toHaveValue('');
@@ -81,7 +81,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('平台页面不可用，请手动填写。')).toBeInTheDocument();
     expect(screen.getByLabelText('标题')).toHaveValue('');
@@ -99,7 +99,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('分享网址或文案'), shareText);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByDisplayValue('三分钟红烧肉教程')).toBeInTheDocument();
     expect(screen.getByLabelText('作者')).toHaveValue('老王');
@@ -120,7 +120,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('分享网址或文案'), shareText);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByDisplayValue('超好吃的减脂餐')).toBeInTheDocument();
     expect(screen.getByLabelText('作者')).toHaveValue('小美');
@@ -136,12 +136,12 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByText('平台要求验证，请手动填写标题和作者。');
 
     await user.type(screen.getByLabelText('标题'), '手动填写的标题');
     await user.type(screen.getByLabelText('作者'), '手动填写的作者');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText('手动填写的标题')).toBeInTheDocument();
     expect(screen.getByText('手动填写的作者')).toBeInTheDocument();
@@ -154,13 +154,13 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByDisplayValue('【4K】三分钟学会红烧肉');
 
     const titleField = screen.getByLabelText('标题');
     await user.clear(titleField);
     await user.type(titleField, '我改过的标题');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText('我改过的标题')).toBeInTheDocument();
     expect(screen.getByText('老番茄')).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe('metadata recognition', () => {
     await user.type(screen.getByLabelText('标题'), '我先写的标题');
     await user.type(screen.getByLabelText('作者'), '我先写的作者');
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByText('已识别');
 
     expect(screen.getByLabelText('标题')).toHaveValue('我先写的标题');
@@ -191,7 +191,7 @@ describe('metadata recognition', () => {
     await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), url);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(
       await screen.findByText('未能识别标题和作者，请补充分享文案或手动填写。'),
@@ -199,10 +199,35 @@ describe('metadata recognition', () => {
     expect(screen.getByLabelText('标题')).toHaveValue('');
 
     await user.type(screen.getByLabelText('作者'), '手动补充');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText(url)).toBeInTheDocument();
     expect(screen.getByText('手动补充')).toBeInTheDocument();
+  });
+
+  it('keeps manual saving available when recognition throws offline', async () => {
+    opened = openTestRepository();
+    await opened.repository.init();
+    const settings = await opened.repository.getSettings();
+    await opened.repository.saveSettings({ ...settings, recognizeMetadata: true });
+    const recognizer = createMetadataRecognizer({
+      fetchPage: async () => {
+        throw new Error('offline');
+      },
+    });
+    render(<App repository={opened.repository} recognizer={recognizer} />);
+    enterWorkspace();
+    await screen.findByRole('heading', { name: 'Home' });
+
+    const user = userEvent.setup();
+    await openCreateForm(user);
+    await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
+    expect(await screen.findByText('无法读取平台页面，请手动填写。')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('作者'), '离线手动保存');
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
+    expect(await screen.findByText('离线手动保存')).toBeInTheDocument();
   });
 
   it('does not write token-bearing URLs to logs or failure messages', async () => {
@@ -223,7 +248,7 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     await openCreateForm(user);
     await user.type(screen.getByLabelText('网址'), tokenUrl);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('无法读取平台页面，请手动填写。')).not.toHaveTextContent(
       'secret-token',

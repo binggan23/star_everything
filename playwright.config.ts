@@ -35,7 +35,7 @@ export default defineConfig({
     },
   },
   use: {
-    baseURL: 'http://127.0.0.1:1421',
+    baseURL: `http://127.0.0.1:${process.env.VISUAL_PORT ?? '1421'}`,
     viewport: { width: 1080, height: 720 },
     deviceScaleFactor: 1,
     colorScheme: 'dark',
@@ -50,8 +50,8 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npx vite --port 1421 --strictPort',
-    url: 'http://127.0.0.1:1421/visual.html',
+    command: `npx vite --port ${process.env.VISUAL_PORT ?? '1421'} --strictPort`,
+    url: `http://127.0.0.1:${process.env.VISUAL_PORT ?? '1421'}/visual.html`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

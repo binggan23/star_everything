@@ -82,7 +82,7 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
   expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
   await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   expect(await entryRow('手动收藏的作者')).toBeInTheDocument();
 });
 
@@ -124,17 +124,16 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   await createFolder(user, '资料', '设计');
   await user.click(screen.getByRole('button', { name: '筛选页' }));
   await openCreateForm(user);
-  await user.selectOptions(screen.getByLabelText('平台标签'), 'Bilibili');
-  await user.type(screen.getByLabelText('内容标签'), '#笔记');
-  await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
-  // The backup test files entries from 筛选页, which keeps its always-available form.
-  await user.click(screen.getByRole('button', { name: '筛选页' }));
-  await openCreateForm(user);
-  await user.type(screen.getByLabelText('作者'), '留存作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  const entryDialog = screen.getByRole('dialog', { name: '新增收藏' });
+  await user.click(within(entryDialog).getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
+  await user.selectOptions(within(entryDialog).getByLabelText('平台标签'), 'platform-bilibili');
+  await user.type(within(entryDialog).getByLabelText('内容标签'), '#笔记');
+  await user.type(within(entryDialog).getByLabelText('作者'), '留存作者');
+  await user.click(within(entryDialog).getByRole('button', { name: '保存收藏' }));
   await entryRow('留存作者');
+  await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '已删除作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   await entryRow('已删除作者');
   const toDelete = await openRowDetail(user, '已删除作者');
   await user.click(within(toDelete).getByRole('button', { name: '移入回收站' }));
@@ -191,9 +190,9 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
  * so the action only runs when the form is not already on screen.
  */
 async function openCreateForm(user: User) {
-  if (screen.queryByLabelText('作者') !== null) return;
+  if (document.querySelector('dialog.entry-dialog[open]') !== null) return;
   await user.click(screen.getByRole('button', { name: '新增收藏' }));
-  await screen.findByLabelText('作者');
+  await screen.findByRole('dialog', { name: '新增收藏' });
 }
 
 async function addAuthor(user: User, author: string, url?: string, label?: string) {
@@ -201,7 +200,7 @@ async function addAuthor(user: User, author: string, url?: string, label?: strin
   if (url !== undefined) await user.type(screen.getByLabelText('网址'), url);
   if (label !== undefined) await user.type(screen.getByLabelText('内容标签'), label);
   await user.type(screen.getByLabelText('作者'), author);
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   await entryRow(author);
 }
 
@@ -294,14 +293,25 @@ it('replaces the entire local state only after confirmation and restores a delet
   await createFolder(user, '原收藏夹', '原子收藏夹');
   await user.click(screen.getByRole('button', { name: '筛选页' }));
   await openCreateForm(user);
-  await user.click(screen.getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }));
-  await user.selectOptions(screen.getByLabelText('平台标签'), '小红书');
-  await addAuthor(user, '回收站里的作者', undefined, '#可恢复');
+  const entryDialog = screen.getByRole('dialog', { name: '新增收藏' });
+  await user.click(
+    within(entryDialog).getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }),
+  );
+  await user.selectOptions(within(entryDialog).getByLabelText('平台标签'), '小红书');
+  await user.type(within(entryDialog).getByLabelText('内容标签'), '#可恢复');
+  await user.type(within(entryDialog).getByLabelText('作者'), '回收站里的作者');
+  await user.click(within(entryDialog).getByRole('button', { name: '保存收藏' }));
+  await entryRow('回收站里的作者');
   await openFolders(user);
   await user.click(screen.getByRole('button', { name: '原收藏夹' }));
-  await user.click(await screen.findByRole('button', { name: '删除收藏夹' }));
+  await user.click(await screen.findByRole('button', { name: '原收藏夹 操作' }));
+  await user.click(
+    within(await screen.findByRole('dialog', { name: '原收藏夹' })).getByRole('button', {
+      name: '删除',
+    }),
+  );
   const deletion = screen.getByRole('dialog');
-  await user.click(within(deletion).getByRole('radio', { name: /移到回收站/ }));
+  await user.click(within(deletion).getByRole('radio', { name: '连同收藏夹移入回收站' }));
   await user.click(within(deletion).getByRole('button', { name: '删除' }));
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: '原收藏夹' })).not.toBeInTheDocument(),
@@ -360,6 +370,38 @@ it('replaces the entire local state only after confirmation and restores a delet
   expect(within(entry).getByText('小红书')).toBeInTheDocument();
 });
 
+it('groups recognition, labels, backup and trash controls in settings', async () => {
+  const user = userSetup();
+  openApp();
+  await openSettings(user);
+
+  for (const name of ['外观', '识别', '标签', '数据', '回收站']) {
+    expect(screen.getByRole('region', { name })).toBeInTheDocument();
+  }
+  expect(
+    within(screen.getByRole('region', { name: '标签' })).getByRole('button', {
+      name: '管理平台标签',
+    }),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: '标签' })).getByRole('button', {
+      name: '管理内容标签',
+    }),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: '数据' })).getByRole('button', {
+      name: '导出 JSON 备份',
+    }),
+  ).toBeInTheDocument();
+
+  await user.click(
+    within(screen.getByRole('region', { name: '回收站' })).getByRole('button', {
+      name: '打开回收站',
+    }),
+  );
+  expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
+});
+
 it('opens platform label management and trash cleanup from settings', async () => {
   const user = userSetup();
   const database = openTestRepository();
@@ -382,7 +424,7 @@ it('opens platform label management and trash cleanup from settings', async () =
   await user.type(screen.getByLabelText('新平台标签'), '新平台');
   await user.click(screen.getByRole('button', { name: '添加平台标签' }));
   expect(await screen.findByRole('button', { name: '重命名 新平台' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '管理回收站' }));
+  await user.click(screen.getByRole('button', { name: '打开回收站' }));
   await screen.findByRole('heading', { name: '回收站' });
   expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '立即清空回收站' }));
