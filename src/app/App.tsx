@@ -878,8 +878,15 @@ export function App({
         revision={replaceCount}
         onAppearanceChange={setAppearance}
         onThemeChange={(next) => {
+          const previous = settings;
           setSettings((current) => (current === null ? current : { ...current, theme: next }));
-          void repository.saveSettings({ ...settings, theme: next });
+          // The theme applies at once; persistence is best-effort, so a storage failure
+          // never reverts the palette the user is already looking at.
+          repository.saveSettings({ ...previous, theme: next }).catch(() => {
+            setSettings((current) =>
+              current === null ? current : { ...current, theme: previous.theme },
+            );
+          });
         }}
         onSave={async (next) => {
           await repository.saveSettings(next);
