@@ -12,7 +12,6 @@ import type {
   TrashItem,
 } from '../data/collectionRepository';
 import { collectFolderSubtree, folderPath, HOME_FOLDER_ID } from '../domain/collection';
-import { matchesDiscovery } from '../domain/discovery';
 import { formatContentLabels } from '../domain/labels';
 import type { MetadataRecognizer } from '../domain/metadata';
 import type { Settings } from '../domain/settings';
@@ -30,11 +29,13 @@ import { ContentLabelManager } from './ContentLabelManager';
 import { EntryDialog } from './EntryDialog';
 import type { EntryDraft, SubmitResult } from './EntryForm';
 import { FolderPanel } from './FolderPanel';
-import { DataTable } from './DataTable';
 import { EntryDetail } from './EntryDetail';
 import type { DetailTarget } from './EntryDetail';
 import { entryColumns, newestFirst } from './entryColumns';
 import { CollectionsPage } from './pages/FoldersPage';
+import { FilterPage } from './pages/FilterPage';
+import type { ColumnFilter, ColumnOption } from './ColumnDialog';
+import type { TableSort } from './DataTable';
 import { PAGE_DEFS } from './navigation';
 import type { PageId } from './navigation';
 import { PlatformLabelManager } from './PlatformLabelManager';
@@ -118,7 +119,6 @@ export function App({
   repository: CollectionRepository;
   recognizer: MetadataRecognizer;
 }) {
-  const searchId = useId();
   const labelManagerId = useId();
   const contentLabelManagerId = useId();
   const { appearance, setAppearance } = useAppearance();
@@ -133,8 +133,8 @@ export function App({
   const [settings, setSettings] = useState<Settings | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(HOME_FOLDER_ID);
   const [searchQuery, setSearchQuery] = useState('');
-  const [platformFilter, setPlatformFilter] = useState<string[]>([]);
-  const [contentFilter, setContentFilter] = useState<string[]>([]);
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const [sort, setSort] = useState<TableSort>({ key: 'date', order: -1 });
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -197,14 +197,18 @@ export function App({
         setContentLabels(nextContentLabels);
         setTrashItems(nextTrashItems);
         setSettings(nextSettings);
-        setPlatformFilter((current) =>
-          current.filter((id) => nextPlatformLabels.some((label) => label.id === id)),
-        );
-        setContentFilter((current) =>
-          current.filter((name) =>
+        setFilters((current) => ({
+          ...current,
+          platform: (current.platform ?? []).filter((id) =>
+            nextPlatformLabels.some((label) => label.id === id),
+          ),
+          labels: (current.labels ?? []).filter((name) =>
             nextContentLabels.some((label) => label.name.toLowerCase() === name.toLowerCase()),
           ),
-        );
+          folders: (current.folders ?? []).filter((id) =>
+            nextFolders.some((folder) => folder.id === id),
+          ),
+        }));
         setStatus('ready');
       } catch {
         if (!cancelled) setStatus('failed');
@@ -245,9 +249,9 @@ export function App({
     if (back !== null && back.isConnected) back.focus();
   }, [detail]);
 
-  const openDetail = useCallback((entry: Entry, origin: HTMLElement) => {
+  const openDetail = useCallback((entry: Entry, origin: HTMLElement, viaKeyboard = false) => {
     detailOrigin.current = origin;
-    setDetail({ kind: 'entry', entry });
+    setDetail({ kind: 'entry', entry, viaKeyboard });
   }, []);
 
   const closeDetail = useCallback(() => {
@@ -468,11 +472,11 @@ export function App({
       }
 
       setEditingId(null);
-      setCreatingEntry(false);
+      if (page !== 'filter') setCreatingEntry(false);
       reload();
       return { saved: true };
     },
-    [repository, editingId, reload],
+    [repository, editingId, reload, page],
   );
 
   const createFolder = useCallback(
@@ -607,21 +611,52 @@ export function App({
   const pathsByFolder = new Map(
     folders.map((folder) => [folder.id, folderPath(folders, folder.id)]),
   );
-  const visibleEntries = entries.filter((entry) =>
-    matchesDiscovery(
-      {
-        ...entry,
-        folderPaths: entry.folderIds.map((id) => pathsByFolder.get(id) ?? ''),
-      },
-      {
-        search: searchQuery,
-        platformLabelIds: platformFilter,
-        contentLabelNames: contentFilter,
-      },
-    ),
-  );
-  const searchActive =
-    searchQuery.trim() !== '' || platformFilter.length > 0 || contentFilter.length > 0;
+  const allColumnOptions: Record<string, ColumnOption[]> = {
+    platform: platformLabels.map((label) => ({ value: label.id, label: label.name })),
+    labels: contentLabels.map((label) => ({ value: label.name, label: `#${label.name}` })),
+    folders: folders.map((folder) => ({ value: folder.id, label: folderPath(folders, folder.id) })),
+  };
+  const columns = entryColumns(folders);
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const collator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
+  const visibleEntries = entries
+    .filter((entry) => {
+      const paths = entry.folderIds.map((id) => pathsByFolder.get(id) ?? '');
+      const searchable = [
+        entry.title ?? '',
+        entry.url ?? '',
+        entry.author ?? '',
+        entry.platformLabelName ?? '',
+        ...entry.contentLabels,
+        ...paths,
+      ]
+        .join(' ')
+        .toLocaleLowerCase();
+      if (query && !searchable.includes(query)) return false;
+      if (filters.platform?.length && !filters.platform.includes(entry.platformLabelId ?? ''))
+        return false;
+      if (
+        filters.labels?.length &&
+        !entry.contentLabels.some((label) => filters.labels?.includes(label))
+      )
+        return false;
+      if (filters.folders?.length) {
+        const allowed = new Set(
+          filters.folders.flatMap((id) => [...collectFolderSubtree(folders, [id])]),
+        );
+        if (!entry.folderIds.some((id) => allowed.has(id))) return false;
+      }
+      return true;
+    })
+    .sort((left, right) => {
+      const column = columns.find((candidate) => candidate.key === sort.key) ?? columns[5]!;
+      const direction = sort.order;
+      return (
+        direction *
+        collator.compare(String(column.accessor(left) ?? ''), String(column.accessor(right) ?? ''))
+      );
+    });
+  const searchActive = query !== '' || Object.values(filters).some((values) => values.length > 0);
   const isCollectionPage = page === 'folders' || page === 'filter';
   const heading =
     page === 'filter'
@@ -637,7 +672,18 @@ export function App({
   const emptyMessage =
     entries.length === 0 && !searchActive && !folderScoped
       ? '还没有收藏条目。'
-      : '没有符合条件的条目。';
+      : searchActive
+        ? '没有匹配结果。'
+        : '没有符合条件的条目。';
+  const applyColumn = (key: string, value: ColumnFilter) => {
+    setFilters((current) => ({ ...current, [key]: value.values }));
+    setSort(value.sort ?? { key: 'date', order: -1 });
+  };
+  const removeFilter = (key: string, value: string) =>
+    setFilters((current) => ({
+      ...current,
+      [key]: (current[key] ?? []).filter((item) => item !== value),
+    }));
 
   const labelManagerToggle = (
     <Button
@@ -681,97 +727,6 @@ export function App({
         onDelete={deleteContentLabel}
       />
     </div>
-  );
-
-  const discoveryForm = (
-    <form
-      className="discovery"
-      role="search"
-      aria-label="搜索与筛选"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <div className="field field-wide">
-        <label htmlFor={searchId}>搜索</label>
-        <input
-          id={searchId}
-          name="search"
-          type="search"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-        />
-      </div>
-
-      <fieldset className="filter-group">
-        <legend>平台标签</legend>
-        <ul className="filter-options">
-          {platformLabels.map((label) => (
-            <li key={label.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  name="platform"
-                  value={label.id}
-                  checked={platformFilter.includes(label.id)}
-                  onChange={(event) =>
-                    setPlatformFilter((current) =>
-                      event.target.checked
-                        ? [...current, label.id]
-                        : current.filter((id) => id !== label.id),
-                    )
-                  }
-                />
-                {label.name}
-              </label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-
-      {contentLabels.length > 0 && (
-        <fieldset className="filter-group">
-          <legend>内容标签</legend>
-          <ul className="filter-options">
-            {contentLabels.map((label) => (
-              <li key={label.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    name="content"
-                    value={label.name}
-                    checked={contentFilter.includes(label.name)}
-                    onChange={(event) =>
-                      setContentFilter((current) =>
-                        event.target.checked
-                          ? [...current, label.name]
-                          : current.filter((name) => name !== label.name),
-                      )
-                    }
-                  />
-                  #{label.name}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
-
-      {searchActive && (
-        <button
-          type="button"
-          className="secondary clear-filters"
-          onClick={() => {
-            setSearchQuery('');
-            setPlatformFilter([]);
-            setContentFilter([]);
-          }}
-        >
-          清除筛选
-        </button>
-      )}
-    </form>
   );
 
   const detailSide: 'left' | 'right' = page === 'folders' ? 'right' : 'left';
@@ -846,21 +801,33 @@ export function App({
   );
 
   const filterBody = (
-    <div className="collection-layout">
-      <div className="collection-main">
-        {discoveryForm}
-        {labelManagers}
-        <DataTable
-          label="收藏条目"
-          columns={entryColumns(folders)}
-          rows={newestFirst(visibleEntries)}
-          rowKey={(entry) => entry.id}
-          empty={emptyMessage}
-          onRowActivate={openDetail}
-        />
-      </div>
-      {detailNode}
-    </div>
+    <FilterPage
+      entries={entries}
+      rows={visibleEntries}
+      folders={folders}
+      columns={entryColumns(folders)}
+      options={allColumnOptions}
+      filters={filters}
+      sort={sort}
+      query={searchQuery}
+      detail={detail}
+      reducedMotion={reduced}
+      empty={emptyMessage}
+      onSearch={setSearchQuery}
+      onApplyColumn={applyColumn}
+      onRemoveFilter={removeFilter}
+      onClearFilters={() => {
+        setSearchQuery('');
+        setFilters({});
+      }}
+      onActivateEntry={openDetail}
+      onCloseDetail={closeDetail}
+      onEdit={(id) => {
+        setDetail(null);
+        setEditingId(id);
+      }}
+      onDiscard={(id) => void deleteEntry(id)}
+    />
   );
 
   const collectionsBody =
@@ -887,6 +854,10 @@ export function App({
           detailSide="right"
           detail={detailNode}
           reducedMotion={reduced}
+          filters={filters}
+          sort={sort}
+          columnOptions={allColumnOptions}
+          onApplyColumn={applyColumn}
         />
       </>
     );
@@ -951,8 +922,7 @@ export function App({
               setSettings(backup.settings);
               setReplaceCount((count) => count + 1);
               setSearchQuery('');
-              setPlatformFilter([]);
-              setContentFilter([]);
+              setFilters({});
             }
             reload();
           }}

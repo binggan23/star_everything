@@ -14,7 +14,11 @@ export function entryColumns(folders: readonly Folder[]): TableColumn<Entry>[] {
       label: '标题',
       className: 'dt__cell--primary',
       accessor: primaryValue,
-      render: (entry) => <span className="title-cell">{primaryValue(entry)}</span>,
+      render: (entry) => (
+        <span className="title-cell">
+          <span className="title">{primaryValue(entry)}</span>
+        </span>
+      ),
     },
     {
       key: 'platform',
@@ -45,7 +49,7 @@ export function entryColumns(folders: readonly Folder[]): TableColumn<Entry>[] {
         ) : (
           entry.contentLabels.map((label) => (
             <span key={label} className="tag gray">
-              #{label}
+              {label}
             </span>
           ))
         ),

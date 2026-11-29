@@ -25,6 +25,10 @@ export type CollectionsPageProps = {
   detailSide?: DetailSide;
   detail?: ReactNode;
   reducedMotion: boolean;
+  filters: Readonly<Record<string, string[]>>;
+  sort: { key: string; order: 1 | -1 };
+  columnOptions: Readonly<Record<string, readonly import('../ColumnDialog').ColumnOption[]>>;
+  onApplyColumn: (key: string, value: import('../ColumnDialog').ColumnFilter) => void;
 };
 
 /**
@@ -45,6 +49,10 @@ export function CollectionsPage({
   detailSide = 'right',
   detail,
   reducedMotion,
+  filters,
+  sort,
+  columnOptions,
+  onApplyColumn,
 }: CollectionsPageProps) {
   const width = useViewportWidth();
 
@@ -69,13 +77,22 @@ export function CollectionsPage({
     return byFolder;
   }, [folders, entries]);
 
-  const rows = useMemo(
-    () =>
-      newestFirst(visibleEntries.filter((entry) => entry.folderIds.some((id) => subtree.has(id)))),
-    [visibleEntries, subtree],
-  );
-
   const columns = useMemo(() => entryColumns(folders), [folders]);
+  const rows = useMemo(() => {
+    const collator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
+    const column = columns.find((candidate) => candidate.key === sort.key) ?? columns[5]!;
+    return visibleEntries
+      .filter((entry) => entry.folderIds.some((id) => subtree.has(id)))
+      .slice()
+      .sort(
+        (left, right) =>
+          sort.order *
+          collator.compare(
+            String(column.accessor(left) ?? ''),
+            String(column.accessor(right) ?? ''),
+          ),
+      );
+  }, [visibleEntries, subtree, columns, sort]);
 
   // The tree is the grid's first track; the row detail is the last one when it docks.
   const layout = [
@@ -114,6 +131,11 @@ export function CollectionsPage({
           rowKey={(entry) => entry.id}
           empty={empty}
           onRowActivate={onActivateEntry}
+          sort={sort}
+          filters={filters}
+          columnOptions={columnOptions}
+          onApplyColumn={onApplyColumn}
+          reducedMotion={reducedMotion}
         />
       </section>
 
