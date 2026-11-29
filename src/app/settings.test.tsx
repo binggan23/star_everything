@@ -519,3 +519,119 @@ it('lets the app switch win over an operating system that asks for reduced motio
   await user.click(toggle);
   expect(document.documentElement.dataset.motion).toBe('full');
 });
+
+function installAnimations() {
+  let calls = 0;
+  const rect = (): DOMRect =>
+    ({
+      x: 10,
+      y: 10,
+      left: 10,
+      top: 10,
+      right: 210,
+      bottom: 50,
+      width: 200,
+      height: 40,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  // jsdom has no layout: only the elements the ball transition measures get a box, so
+  // component internals (CardSwap's card geometry) keep their zero-size behaviour.
+  const measured = '.orb-hit, .brand-orb, .nav-slot, .morph-ghost';
+  const originalRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
+  const original = originalRect?.value as (() => DOMRect) | undefined;
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    writable: true,
+    value: function (this: Element) {
+      return this.matches(measured) ? rect() : (original?.call(this) as DOMRect);
+    },
+  });
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    writable: true,
+    value: function () {
+      calls += 1;
+      return {
+        finished: Promise.resolve(),
+        cancel: () => {},
+        play: () => {},
+        pause: () => {},
+      } as unknown as Animation;
+    },
+  });
+  return {
+    count: () => calls,
+    restore: () => {
+      delete (Element.prototype as unknown as { animate?: unknown }).animate;
+      if (originalRect === undefined) {
+        delete (Element.prototype as unknown as { getBoundingClientRect?: unknown })
+          .getBoundingClientRect;
+      } else {
+        Object.defineProperty(Element.prototype, 'getBoundingClientRect', originalRect);
+      }
+    },
+  };
+}
+
+it('skips the ball transition under reduced motion and keeps the destination usable', async () => {
+  const user = userSetup();
+  const animations = installAnimations();
+  try {
+    // `openApp` opens the collections page through the ball, so the transition has run.
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await waitFor(() => expect(animations.count()).toBeGreaterThan(0));
+
+    await openSettings(user);
+    await user.click(screen.getByRole('checkbox', { name: '减少动效' }));
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    const travelled = animations.count();
+
+    // Returning and entering again under the app switch: not one animation.
+    await user.click(screen.getByRole('button', { name: '回到启动球' }));
+    await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-front] [role="group"]')).toHaveAttribute(
+        'aria-label',
+        '收藏夹页',
+      ),
+    );
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(document.querySelector('[data-front] [role="group"]')).toHaveAttribute(
+        'aria-label',
+        '筛选页',
+      ),
+    );
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '筛选页' })).toBeInTheDocument();
+    expect(animations.count()).toBe(travelled);
+    // The page is immediately usable: its own navigation and controls work.
+    await user.click(screen.getByRole('button', { name: '回收站' }));
+    expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
+  } finally {
+    animations.restore();
+  }
+});
+
+it('keeps the entry ball, page previews and navigation on the selected theme', async () => {
+  const user = userSetup();
+  openApp();
+  await openSettings(user);
+  await user.click(screen.getByRole('radio', { name: '浅色' }));
+
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+  expect(document.documentElement.classList.contains('light')).toBe(true);
+  // The navigation and the picker follow the same palette as the workspace.
+  expect(document.documentElement.dataset.theme).toBe('light');
+
+  await user.click(screen.getByRole('button', { name: '回到启动球' }));
+  await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+  const deck = document.querySelector<HTMLElement>('.card-swap');
+  expect(deck?.style.getPropertyValue('--swap-tile')).toContain('#ffffff');
+
+  await user.keyboard('{Escape}');
+  await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+  await screen.findByRole('dialog', { name: '选择页面' });
+});
