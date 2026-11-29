@@ -11,7 +11,7 @@ import type {
   SaveErrorCode,
   TrashItem,
 } from '../data/collectionRepository';
-import { folderPath, HOME_FOLDER_ID } from '../domain/collection';
+import { collectFolderSubtree, folderPath, HOME_FOLDER_ID } from '../domain/collection';
 import { matchesDiscovery } from '../domain/discovery';
 import { formatContentLabels } from '../domain/labels';
 import type { MetadataRecognizer } from '../domain/metadata';
@@ -146,6 +146,7 @@ export function App({
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [replaceCount, setReplaceCount] = useState(0);
+  const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
 
   // ---- entry screen, page and picker ----
   const [view, setView] = useState<'entry' | 'workspace'>('entry');
@@ -178,8 +179,6 @@ export function App({
     async function load() {
       try {
         await repository.init();
-        const scope =
-          page === 'filter' || selectedFolderId === null ? {} : { folderIds: [selectedFolderId] };
         const [
           nextEntries,
           nextFolders,
@@ -188,7 +187,7 @@ export function App({
           nextTrashItems,
           nextSettings,
         ] = await Promise.all([
-          repository.listEntries(scope),
+          repository.listEntries(),
           repository.listFolders(),
           repository.listPlatformLabels(),
           repository.listContentLabels(),
@@ -481,42 +480,36 @@ export function App({
   );
 
   const createFolder = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.createFolder(name, selectedFolderId);
+    async (folderId: string, name: string): Promise<string | null> => {
+      const result = await repository.createFolder(name, folderId);
       if (!result.ok) return folderErrorMessage(result.error);
-
+      setSelectedFolderId(folderId);
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const renameFolder = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.renameFolder(selectedFolderId, name);
+    async (folderId: string, name: string): Promise<string | null> => {
+      const result = await repository.renameFolder(folderId, name);
       if (!result.ok) return folderErrorMessage(result.error);
 
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const moveFolder = useCallback(
-    async (parentId: string): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      const result = await repository.moveFolder(selectedFolderId, parentId);
+    async (folderId: string, parentId: string): Promise<string | null> => {
+      const result = await repository.moveFolder(folderId, parentId);
       if (!result.ok) return folderErrorMessage(result.error);
 
       reload();
       return null;
     },
-    [repository, selectedFolderId, reload],
+    [repository, reload],
   );
 
   const createPlatformLabel = useCallback(
@@ -556,16 +549,21 @@ export function App({
   );
 
   const deleteFolder = useCallback(
-    async (mode: FolderDeleteMode): Promise<string | null> => {
-      if (selectedFolderId === null) return null;
-
-      await repository.deleteFolder(selectedFolderId, mode);
-      setSelectedFolderId(HOME_FOLDER_ID);
-      setEditingId(null);
-      reload();
-      return null;
+    async (folderId: string, mode: FolderDeleteMode): Promise<string | null> => {
+      if (folderId === HOME_FOLDER_ID) return folderErrorMessage('INVALID_MOVE');
+      try {
+        await repository.deleteFolder(folderId, mode);
+        const removed = collectFolderSubtree(folders, [folderId]);
+        if (selectedFolderId !== null && removed.has(selectedFolderId))
+          setSelectedFolderId(HOME_FOLDER_ID);
+        setEditingId(null);
+        reload();
+        return null;
+      } catch {
+        return '无法删除收藏夹，请重试。';
+      }
     },
-    [repository, selectedFolderId, reload],
+    [repository, selectedFolderId, folders, reload],
   );
 
   const deletePlatformLabel = useCallback(
@@ -802,12 +800,14 @@ export function App({
         key={selectedFolder.id}
         folders={folders}
         folder={selectedFolder}
-        entryCount={entries.length}
+        entries={entries}
         onCreate={createFolder}
         onRename={renameFolder}
         onMove={moveFolder}
         onDelete={deleteFolder}
         reducedMotion={reduced}
+        requestFolderId={folderMenuId}
+        onRequestHandled={() => setFolderMenuId(null)}
       />
     </div>
   );
@@ -889,6 +889,11 @@ export function App({
             setSelectedFolderId(folderId);
             setEditingId(null);
             setDetail(null);
+          }}
+          onMenuFolder={(folderId, origin) => {
+            setFolderMenuId(folderId);
+            // Keep the row selection unchanged; FolderPanel captures this invoker before opening.
+            origin.focus();
           }}
           treeFooter={folderFooter}
           onActivateEntry={openDetail}
