@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import type {
   CollectionRepository,
@@ -13,20 +13,57 @@ import type {
 } from '../data/collectionRepository';
 import { buildFolderTree, folderPath, HOME_FOLDER_ID } from '../domain/collection';
 import { matchesDiscovery } from '../domain/discovery';
+import { formatContentLabels } from '../domain/labels';
 import type { MetadataRecognizer } from '../domain/metadata';
 import type { Settings } from '../domain/settings';
-import { formatContentLabels } from '../domain/labels';
+import { Button } from '../components/Button';
+import { Orb } from '../components/Orb';
+import { PagePreview } from '../components/PagePreview';
+import { TrashIcon } from '../components/icons';
+import CardSwap, { Card } from '../components/rb/CardSwap';
+import GooeyNav from '../components/rb/GooeyNav';
+import GradientWaves from '../components/rb/GradientWaves';
+import { useAppearance, useLightThemeClass } from './appearance';
 import { BackupPanel } from './BackupPanel';
 import { ContentLabelManager } from './ContentLabelManager';
 import { EntryForm } from './EntryForm';
 import type { EntryDraft, SubmitResult } from './EntryForm';
 import { FolderPanel } from './FolderPanel';
 import { FolderTree } from './FolderTree';
+import { PAGE_DEFS } from './navigation';
+import type { PageId } from './navigation';
 import { PlatformLabelManager } from './PlatformLabelManager';
 import { SettingsPanel } from './SettingsPanel';
 import { TrashPanel } from './TrashPanel';
 
+/** React Bits GradientWaves — the "Dusk" preset from the finalized prototype. */
+const DUSK = {
+  horizonColor: '#5227FF',
+  waveColor: '#FF9FFC',
+  crestColor: '#FFFFFF',
+  speed: 0.4,
+  amplitude: 2.5,
+  waveScale: 0.6,
+  waveRatio: 0.9,
+  swell: 35,
+  turbulence: 20,
+  tilt: 64,
+  zoom: 1,
+  height: 5.5,
+  fogDepth: 15,
+  relief: 1,
+  lightAngle: 120,
+  sheen: 0,
+  brightness: 1,
+  opacity: 1,
+  grain: 0.2,
+} as const;
+
+const NAV_COLORS = ['#ff9ffc', '#a78bfa', '#5227ff'];
+const MORPH_DURATION = 560;
+
 type Status = 'loading' | 'ready' | 'failed';
+type PickerSource = 'entry' | 'workspace';
 
 function emptyDraft(folderId: string): EntryDraft {
   return {
@@ -59,6 +96,16 @@ function folderErrorMessage(code: FolderErrorCode): string {
   }
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable]') !== null
+  );
+}
+
+const canAnimate = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement && typeof element.animate === 'function';
+
 export function App({
   repository,
   recognizer,
@@ -69,6 +116,9 @@ export function App({
   const searchId = useId();
   const labelManagerId = useId();
   const contentLabelManagerId = useId();
+  const { appearance } = useAppearance();
+  const reduced = appearance.reducedMotion;
+
   const [status, setStatus] = useState<Status>('loading');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -76,8 +126,6 @@ export function App({
   const [contentLabels, setContentLabels] = useState<ContentLabel[]>([]);
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [viewingSettings, setViewingSettings] = useState(false);
-  const [viewingTrash, setViewingTrash] = useState(false);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(HOME_FOLDER_ID);
   const [searchQuery, setSearchQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState<string[]>([]);
@@ -88,12 +136,46 @@ export function App({
   const [reloadKey, setReloadKey] = useState(0);
   const [replaceCount, setReplaceCount] = useState(0);
 
+  // ---- entry screen, page and picker ----
+  const [view, setView] = useState<'entry' | 'workspace'>('entry');
+  const [page, setPage] = useState<PageId>('folders');
+  const [picker, setPicker] = useState<'closed' | PickerSource>('closed');
+  const [frontIndex, setFrontIndex] = useState(0);
+  const [pendingOrb, setPendingOrb] = useState<DOMRect | null>(null);
+  const [entryFrom, setEntryFrom] = useState<DOMRect | null>(null);
+  const [morphing, setMorphing] = useState(false);
+
+  const orbRef = useRef<HTMLButtonElement>(null);
+  const brandOrbRef = useRef<HTMLButtonElement>(null);
+  const navSlotRef = useRef<HTMLDivElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const ghostBallRef = useRef<HTMLSpanElement>(null);
+  const ghostBarRef = useRef<HTMLSpanElement>(null);
+  const deckRef = useRef<{ next: () => void; prev: () => void }>(null);
+  const deckHostRef = useRef<HTMLDivElement>(null);
+  const pickerDialogRef = useRef<HTMLDialogElement>(null);
+  const pickerReturnFocus = useRef<HTMLElement | null>(null);
+  const entryOrbRect = useRef<DOMRect | null>(null);
+
+  const theme = settings?.theme ?? 'system';
+  const light = useLightThemeClass(theme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [theme]);
+
+  // ---- data ----
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
         await repository.init();
+        const scope =
+          page === 'filter' || selectedFolderId === null ? {} : { folderIds: [selectedFolderId] };
         const [
           nextEntries,
           nextFolders,
@@ -102,9 +184,7 @@ export function App({
           nextTrashItems,
           nextSettings,
         ] = await Promise.all([
-          repository.listEntries(
-            selectedFolderId === null ? {} : { folderIds: [selectedFolderId] },
-          ),
+          repository.listEntries(scope),
           repository.listFolders(),
           repository.listPlatformLabels(),
           repository.listContentLabels(),
@@ -136,14 +216,7 @@ export function App({
     return () => {
       cancelled = true;
     };
-  }, [repository, selectedFolderId, viewingTrash, reloadKey]);
-
-  function openTrash() {
-    setViewingSettings(false);
-    setViewingTrash(true);
-    setSelectedFolderId(null);
-    setEditingId(null);
-  }
+  }, [repository, selectedFolderId, page, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,14 +232,209 @@ export function App({
     };
   }, []);
 
-  const theme = settings?.theme ?? 'system';
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    return () => {
-      delete document.documentElement.dataset.theme;
-    };
-  }, [theme]);
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
+  // ---- picker: open, close, and hand focus back to where it was ----
+  const returnFocusPending = useRef(false);
+
+  useEffect(() => {
+    if (picker !== 'closed' || !returnFocusPending.current) return;
+    returnFocusPending.current = false;
+    const back = pickerReturnFocus.current;
+    pickerReturnFocus.current = null;
+    if (back !== null && back.isConnected) back.focus();
+  }, [picker]);
+
+  const openPicker = useCallback((source: PickerSource) => {
+    if (source === 'entry') {
+      entryOrbRect.current = orbRef.current?.getBoundingClientRect() ?? null;
+    } else {
+      const active = document.activeElement;
+      pickerReturnFocus.current =
+        active instanceof HTMLElement && active !== document.body ? active : null;
+      returnFocusPending.current = true;
+    }
+    setPicker(source);
+  }, []);
+
+  const closePicker = useCallback(() => {
+    setPicker('closed');
+    if (pickerReturnFocus.current !== null) returnFocusPending.current = true;
+  }, []);
+
+  const enterPage = useCallback(
+    (id: PageId) => {
+      const rect = entryOrbRect.current;
+      entryOrbRect.current = null;
+      setPicker('closed');
+      setView('workspace');
+      setPage(id);
+      if (rect !== null) {
+        setPendingOrb(rect);
+        setMorphing(!reduced);
+      }
+    },
+    [reduced],
+  );
+
+  const returnToEntry = useCallback(() => {
+    if (!reduced) setEntryFrom(brandOrbRef.current?.getBoundingClientRect() ?? null);
+    setPicker('closed');
+    setPage('folders');
+    setView('entry');
+  }, [reduced]);
+
+  // The picker is a real modal where the platform supports it.
+  useEffect(() => {
+    const dialog = pickerDialogRef.current;
+    if (dialog === null) return;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+    deckHostRef.current?.focus();
+  }, [picker]);
+
+  // Ball → horizontal navigation: one continuous move, skipped under reduced motion.
+  useLayoutEffect(() => {
+    if (view !== 'workspace' || pendingOrb === null) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const ghost = ghostRef.current;
+      const ball = ghostBallRef.current;
+      const bar = ghostBarRef.current;
+      const nav = navSlotRef.current;
+      setPendingOrb(null);
+      if (reduced || !canAnimate(ghost) || nav === null) {
+        setMorphing(false);
+        return;
+      }
+      const from = pendingOrb;
+      const to = nav.getBoundingClientRect();
+      if (to.width === 0) {
+        setMorphing(false);
+        return;
+      }
+      Object.assign(ghost.style, {
+        left: `${from.left}px`,
+        top: `${from.top}px`,
+        width: `${from.width}px`,
+        height: `${from.height}px`,
+        display: 'block',
+      });
+      const options = {
+        duration: MORPH_DURATION,
+        easing: 'cubic-bezier(0.34, 0.74, 0.12, 1)',
+        fill: 'both',
+      } as const;
+      const move = ghost.animate(
+        [
+          {
+            left: `${from.left}px`,
+            top: `${from.top}px`,
+            width: `${from.width}px`,
+            height: `${from.height}px`,
+            borderRadius: '50%',
+          },
+          {
+            left: `${to.left}px`,
+            top: `${to.top}px`,
+            width: `${to.width}px`,
+            height: `${to.height}px`,
+            borderRadius: '13px',
+          },
+        ],
+        options,
+      );
+      ball?.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: MORPH_DURATION * 0.62,
+        delay: MORPH_DURATION * 0.14,
+        fill: 'both',
+        easing: 'ease-in',
+      });
+      bar?.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: MORPH_DURATION * 0.5,
+        delay: MORPH_DURATION * 0.36,
+        fill: 'both',
+        easing: 'ease-out',
+      });
+      move.finished
+        .catch(() => undefined)
+        .then(() => {
+          ghost.style.display = 'none';
+          setMorphing(false);
+        });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, pendingOrb, reduced]);
+
+  // Returning to the entry screen: the mini ball flies from the corner to the centre.
+  useLayoutEffect(() => {
+    if (view !== 'entry' || entryFrom === null) return;
+    const orb = orbRef.current;
+    const from = entryFrom;
+    setEntryFrom(null);
+    if (!orb || !canAnimate(orb)) return;
+    const to = orb.getBoundingClientRect();
+    if (to.width === 0) return;
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const scale = from.width / to.width;
+    orb.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2 },
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      ],
+      { duration: 640, easing: 'cubic-bezier(0.22, 0.72, 0.16, 1)' },
+    );
+  }, [view, entryFrom]);
+
+  // Ctrl/⌘+K opens the same picker from any workspace page; never while typing.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target)) return;
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+      if (view !== 'workspace' || picker !== 'closed') return;
+      if (document.querySelector('dialog[open]') !== null) return;
+      event.preventDefault();
+      openPicker('workspace');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [view, picker, openPicker]);
+
+  const onPickerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePicker();
+      return;
+    }
+    if (isTypingTarget(event.target) || (event.target as Element).closest('button') !== null)
+      return;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        event.preventDefault();
+        deckRef.current?.next();
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        event.preventDefault();
+        deckRef.current?.prev();
+        break;
+      case 'Enter': {
+        const target = PAGE_DEFS[frontIndex];
+        if (target !== undefined) {
+          event.preventDefault();
+          enterPage(target.id);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  // ---- entry CRUD ----
   const saveEntry = useCallback(
     async (draft: EntryDraft): Promise<SubmitResult> => {
       const result =
@@ -179,10 +447,10 @@ export function App({
       }
 
       setEditingId(null);
-      setReloadKey((key) => key + 1);
+      reload();
       return { saved: true };
     },
-    [repository, editingId],
+    [repository, editingId, reload],
   );
 
   const createFolder = useCallback(
@@ -192,10 +460,10 @@ export function App({
       const result = await repository.createFolder(name, selectedFolderId);
       if (!result.ok) return folderErrorMessage(result.error);
 
-      setReloadKey((key) => key + 1);
+      reload();
       return null;
     },
-    [repository, selectedFolderId],
+    [repository, selectedFolderId, reload],
   );
 
   const renameFolder = useCallback(
@@ -205,10 +473,10 @@ export function App({
       const result = await repository.renameFolder(selectedFolderId, name);
       if (!result.ok) return folderErrorMessage(result.error);
 
-      setReloadKey((key) => key + 1);
+      reload();
       return null;
     },
-    [repository, selectedFolderId],
+    [repository, selectedFolderId, reload],
   );
 
   const moveFolder = useCallback(
@@ -218,46 +486,46 @@ export function App({
       const result = await repository.moveFolder(selectedFolderId, parentId);
       if (!result.ok) return folderErrorMessage(result.error);
 
-      setReloadKey((key) => key + 1);
+      reload();
       return null;
     },
-    [repository, selectedFolderId],
+    [repository, selectedFolderId, reload],
   );
 
   const createPlatformLabel = useCallback(
     async (name: string) => {
       const result = await repository.createPlatformLabel(name);
-      if (result.ok) setReloadKey((key) => key + 1);
+      if (result.ok) reload();
       return result;
     },
-    [repository],
+    [repository, reload],
   );
 
   const renamePlatformLabel = useCallback(
     async (id: string, name: string) => {
       const result = await repository.renamePlatformLabel(id, name);
-      if (result.ok) setReloadKey((key) => key + 1);
+      if (result.ok) reload();
       return result;
     },
-    [repository],
+    [repository, reload],
   );
 
   const renameContentLabel = useCallback(
     async (id: string, name: string) => {
       const result = await repository.renameContentLabel(id, name);
-      if (result.ok) setReloadKey((key) => key + 1);
+      if (result.ok) reload();
       return result;
     },
-    [repository],
+    [repository, reload],
   );
 
   const deleteContentLabel = useCallback(
     async (id: string) => {
       const result = await repository.deleteContentLabel(id);
-      if (result.ok) setReloadKey((key) => key + 1);
+      if (result.ok) reload();
       return result;
     },
-    [repository],
+    [repository, reload],
   );
 
   const deleteFolder = useCallback(
@@ -265,69 +533,53 @@ export function App({
       if (selectedFolderId === null) return null;
 
       await repository.deleteFolder(selectedFolderId, mode);
-      setViewingTrash(false);
       setSelectedFolderId(HOME_FOLDER_ID);
       setEditingId(null);
-      setReloadKey((key) => key + 1);
+      reload();
       return null;
     },
-    [repository, selectedFolderId],
+    [repository, selectedFolderId, reload],
   );
 
   const deletePlatformLabel = useCallback(
     async (id: string) => {
       await repository.deletePlatformLabel(id);
-      setReloadKey((key) => key + 1);
+      reload();
     },
-    [repository],
+    [repository, reload],
   );
 
   const deleteEntry = useCallback(
     async (id: string) => {
       await repository.deleteEntry(id);
       if (editingId === id) setEditingId(null);
-      setReloadKey((key) => key + 1);
+      reload();
     },
-    [repository, editingId],
+    [repository, editingId, reload],
   );
 
   const restoreTrashItem = useCallback(
     async (id: string) => {
       await repository.restoreTrash(id);
-      setReloadKey((key) => key + 1);
+      reload();
     },
-    [repository],
+    [repository, reload],
   );
 
   const purgeTrashItem = useCallback(
     async (id: string) => {
       await repository.purgeTrash(id);
-      setReloadKey((key) => key + 1);
+      reload();
     },
-    [repository],
+    [repository, reload],
   );
 
   const clearTrash = useCallback(async () => {
     await repository.clearTrash();
-    setReloadKey((key) => key + 1);
-  }, [repository]);
+    reload();
+  }, [repository, reload]);
 
-  if (status === 'loading' || (status === 'ready' && settings === null)) {
-    return (
-      <p className="status" role="status">
-        加载中…
-      </p>
-    );
-  }
-
-  if (status === 'failed' || settings === null) {
-    return (
-      <p className="status" role="alert">
-        无法读取本地数据，请重新打开应用。
-      </p>
-    );
-  }
-
+  // ---- derived ----
   const selectedFolder = folders.find((folder) => folder.id === selectedFolderId);
   const editingEntry = entries.find((entry) => entry.id === editingId) ?? null;
   const pathsByFolder = new Map(
@@ -348,15 +600,20 @@ export function App({
   );
   const searchActive =
     searchQuery.trim() !== '' || platformFilter.length > 0 || contentFilter.length > 0;
-  const heading = viewingSettings
-    ? '设置'
-    : viewingTrash
-      ? '回收站'
-      : selectedFolder === undefined
-        ? '全部条目'
-        : folderPath(folders, selectedFolder.id);
+  const isCollectionPage = page === 'folders' || page === 'filter';
+  const heading =
+    page === 'filter'
+      ? '筛选页'
+      : page === 'trash'
+        ? '回收站'
+        : page === 'settings'
+          ? '设置'
+          : selectedFolder === undefined
+            ? '收藏夹页'
+            : folderPath(folders, selectedFolder.id);
+  const folderScoped = page === 'folders' && selectedFolder !== undefined;
   const emptyMessage =
-    entries.length === 0 && !searchActive && selectedFolder === undefined
+    entries.length === 0 && !searchActive && !folderScoped
       ? '还没有收藏条目。'
       : '没有符合条件的条目。';
 
@@ -402,292 +659,428 @@ export function App({
     </div>
   );
 
-  return (
-    <div className="app">
-      <nav className="sidebar" aria-label="收藏夹">
-        <p className="brand">Star Everything</p>
+  const discoveryForm = (
+    <form
+      className="discovery"
+      role="search"
+      aria-label="搜索与筛选"
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <div className="field field-wide">
+        <label htmlFor={searchId}>搜索</label>
+        <input
+          id={searchId}
+          name="search"
+          type="search"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+        />
+      </div>
+
+      <fieldset className="filter-group">
+        <legend>平台标签</legend>
+        <ul className="filter-options">
+          {platformLabels.map((label) => (
+            <li key={label.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  name="platform"
+                  value={label.id}
+                  checked={platformFilter.includes(label.id)}
+                  onChange={(event) =>
+                    setPlatformFilter((current) =>
+                      event.target.checked
+                        ? [...current, label.id]
+                        : current.filter((id) => id !== label.id),
+                    )
+                  }
+                />
+                {label.name}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+
+      {contentLabels.length > 0 && (
+        <fieldset className="filter-group">
+          <legend>内容标签</legend>
+          <ul className="filter-options">
+            {contentLabels.map((label) => (
+              <li key={label.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    name="content"
+                    value={label.name}
+                    checked={contentFilter.includes(label.name)}
+                    onChange={(event) =>
+                      setContentFilter((current) =>
+                        event.target.checked
+                          ? [...current, label.name]
+                          : current.filter((name) => name !== label.name),
+                      )
+                    }
+                  />
+                  #{label.name}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
+
+      {searchActive && (
         <button
           type="button"
-          className="nav-item"
-          aria-current={
-            !viewingSettings && !viewingTrash && selectedFolderId === null ? 'page' : undefined
-          }
+          className="secondary clear-filters"
           onClick={() => {
-            setViewingSettings(false);
-            setViewingTrash(false);
-            setSelectedFolderId(null);
-            setEditingId(null);
+            setSearchQuery('');
+            setPlatformFilter([]);
+            setContentFilter([]);
           }}
         >
-          全部条目
+          清除筛选
         </button>
-        <FolderTree
-          nodes={buildFolderTree(folders)}
-          selectedId={viewingTrash || viewingSettings ? null : selectedFolderId}
-          onSelect={(folderId) => {
-            setViewingSettings(false);
-            setViewingTrash(false);
-            setSelectedFolderId(folderId);
-            setEditingId(null);
+      )}
+    </form>
+  );
+
+  const entryList =
+    visibleEntries.length === 0 ? (
+      <p className="empty">{emptyMessage}</p>
+    ) : (
+      <ul className="entry-list" aria-label="收藏条目">
+        {visibleEntries.map((entry) => (
+          <li key={entry.id} className="entry-item">
+            <div className="entry-text">
+              {entry.title !== null && <span className="entry-title">{entry.title}</span>}
+              <span className="entry-primary">{entry.url ?? entry.author}</span>
+              {entry.url !== null && entry.author !== null && (
+                <span className="entry-secondary">{entry.author}</span>
+              )}
+              <span className="entry-paths">
+                {entry.folderIds
+                  .map((folderId) => folderPath(folders, folderId))
+                  .sort((left, right) => left.localeCompare(right))
+                  .join(' · ')}
+              </span>
+              {(entry.platformLabelName !== null || entry.contentLabels.length > 0) && (
+                <span className="entry-labels">
+                  {entry.platformLabelName !== null && (
+                    <span className="chip">{entry.platformLabelName}</span>
+                  )}
+                  {entry.contentLabels.map((label) => (
+                    <span key={label} className="chip">
+                      #{label}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
+            <div className="entry-actions">
+              <button type="button" className="secondary" onClick={() => setEditingId(entry.id)}>
+                编辑
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                aria-label={`删除 ${entry.title ?? entry.url ?? entry.author ?? '条目'}`}
+                onClick={() => void deleteEntry(entry.id)}
+              >
+                删除
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+
+  const treePanel = (
+    <div className="tree-panel" aria-label="收藏夹">
+      <FolderTree
+        nodes={buildFolderTree(folders)}
+        selectedId={page === 'folders' ? selectedFolderId : null}
+        onSelect={(folderId) => {
+          setSelectedFolderId(folderId);
+          setPage('folders');
+          setEditingId(null);
+        }}
+      />
+      {selectedFolder !== undefined && (
+        <FolderPanel
+          key={selectedFolder.id}
+          folders={folders}
+          folder={selectedFolder}
+          entryCount={entries.length}
+          onCreate={createFolder}
+          onRename={renameFolder}
+          onMove={moveFolder}
+          onDelete={deleteFolder}
+        />
+      )}
+    </div>
+  );
+
+  const collectionBody = (
+    <div className="collection-layout">
+      {page === 'folders' ? treePanel : null}
+      <div className="collection-main">
+        {discoveryForm}
+
+        {labelManagerToggle}
+        {contentLabelManagerToggle}
+        {labelManager}
+        {contentLabelManager}
+
+        <EntryForm
+          key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
+          folders={folders}
+          platformLabels={platformLabels}
+          recognizer={settings?.recognizeMetadata === true ? recognizer : null}
+          initial={
+            editingEntry === null
+              ? emptyDraft(
+                  page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID,
+                )
+              : {
+                  title: editingEntry.title ?? '',
+                  url: editingEntry.url ?? '',
+                  author: editingEntry.author ?? '',
+                  platformLabelId: editingEntry.platformLabelId ?? '',
+                  contentLabels: formatContentLabels(editingEntry.contentLabels),
+                  folderIds: editingEntry.folderIds,
+                }
+          }
+          submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
+          autoFocus={editingEntry !== null}
+          onSubmit={saveEntry}
+          onCancel={editingEntry === null ? undefined : () => setEditingId(null)}
+        />
+
+        {entryList}
+      </div>
+    </div>
+  );
+
+  const pageBody =
+    status === 'loading' ? (
+      <p className="status" role="status">
+        加载中…
+      </p>
+    ) : status === 'failed' || settings === null ? (
+      <p className="status" role="alert">
+        无法读取本地数据，请重新打开应用。
+      </p>
+    ) : page === 'settings' ? (
+      <>
+        <SettingsPanel
+          key={replaceCount}
+          settings={settings}
+          onSave={async (next) => {
+            await repository.saveSettings(next);
+            setSettings(next);
           }}
         />
-        <button
-          type="button"
-          className="nav-item"
-          aria-current={viewingTrash ? 'page' : undefined}
-          onClick={openTrash}
-        >
-          回收站
-        </button>
-        <button
-          type="button"
-          className="nav-item"
-          aria-current={viewingSettings ? 'page' : undefined}
-          onClick={() => {
-            setViewingSettings(true);
-            setViewingTrash(false);
-            setSelectedFolderId(null);
-            setEditingId(null);
+        <BackupPanel
+          onExport={repository.exportBackup}
+          onImport={async (backup, mode) => {
+            await repository.importBackup(backup, mode);
+            if (mode === 'replace') {
+              setSettings(backup.settings);
+              setReplaceCount((count) => count + 1);
+              setSearchQuery('');
+              setPlatformFilter([]);
+              setContentFilter([]);
+            }
+            reload();
           }}
-        >
-          设置
-        </button>
-      </nav>
-
-      <main className="content">
-        <h1>{heading}</h1>
-
-        {viewingSettings ? (
-          <>
-            <SettingsPanel
-              key={replaceCount}
-              settings={settings}
-              onSave={async (next) => {
-                await repository.saveSettings(next);
-                setSettings(next);
-              }}
-            />
-            <BackupPanel
-              onExport={repository.exportBackup}
-              onImport={async (backup, mode) => {
-                await repository.importBackup(backup, mode);
-                if (mode === 'replace') {
-                  setSettings(backup.settings);
-                  setReplaceCount((count) => count + 1);
-                  setSearchQuery('');
-                  setPlatformFilter([]);
-                  setContentFilter([]);
-                }
-                setReloadKey((key) => key + 1);
-              }}
-            />
-            <section className="settings-section">
-              <h2>管理</h2>
-              <div className="settings-options">
-                {labelManagerToggle}
-                {contentLabelManagerToggle}
-                <button type="button" className="secondary" onClick={openTrash}>
-                  管理回收站
-                </button>
-              </div>
-              {labelManager}
-              {contentLabelManager}
-            </section>
-          </>
-        ) : viewingTrash ? (
-          <TrashPanel
-            items={trashItems}
-            onRestore={(id) => void restoreTrashItem(id)}
-            onPurge={(id) => void purgeTrashItem(id)}
-            onClearAll={() => void clearTrash()}
-          />
-        ) : (
-          <>
-            {selectedFolder !== undefined && (
-              <FolderPanel
-                key={selectedFolder.id}
-                folders={folders}
-                folder={selectedFolder}
-                entryCount={entries.length}
-                onCreate={createFolder}
-                onRename={renameFolder}
-                onMove={moveFolder}
-                onDelete={deleteFolder}
-              />
-            )}
-
-            <form
-              className="discovery"
-              role="search"
-              aria-label="搜索与筛选"
-              onSubmit={(event) => event.preventDefault()}
-            >
-              <div className="field field-wide">
-                <label htmlFor={searchId}>搜索</label>
-                <input
-                  id={searchId}
-                  name="search"
-                  type="search"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                />
-              </div>
-
-              <fieldset className="filter-group">
-                <legend>平台标签</legend>
-                <ul className="filter-options">
-                  {platformLabels.map((label) => (
-                    <li key={label.id}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          name="platform"
-                          value={label.id}
-                          checked={platformFilter.includes(label.id)}
-                          onChange={(event) =>
-                            setPlatformFilter((current) =>
-                              event.target.checked
-                                ? [...current, label.id]
-                                : current.filter((id) => id !== label.id),
-                            )
-                          }
-                        />
-                        {label.name}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-
-              {contentLabels.length > 0 && (
-                <fieldset className="filter-group">
-                  <legend>内容标签</legend>
-                  <ul className="filter-options">
-                    {contentLabels.map((label) => (
-                      <li key={label.id}>
-                        <label>
-                          <input
-                            type="checkbox"
-                            name="content"
-                            value={label.name}
-                            checked={contentFilter.includes(label.name)}
-                            onChange={(event) =>
-                              setContentFilter((current) =>
-                                event.target.checked
-                                  ? [...current, label.name]
-                                  : current.filter((name) => name !== label.name),
-                              )
-                            }
-                          />
-                          #{label.name}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </fieldset>
-              )}
-
-              {searchActive && (
-                <button
-                  type="button"
-                  className="secondary clear-filters"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setPlatformFilter([]);
-                    setContentFilter([]);
-                  }}
-                >
-                  清除筛选
-                </button>
-              )}
-            </form>
-
+        />
+        <section className="settings-section">
+          <h2>管理</h2>
+          <div className="settings-options">
             {labelManagerToggle}
             {contentLabelManagerToggle}
-            {labelManager}
-            {contentLabelManager}
+            <button type="button" className="secondary" onClick={() => setPage('trash')}>
+              管理回收站
+            </button>
+          </div>
+          {labelManager}
+          {contentLabelManager}
+        </section>
+      </>
+    ) : page === 'trash' ? (
+      <TrashPanel
+        items={trashItems}
+        onRestore={(id) => void restoreTrashItem(id)}
+        onPurge={(id) => void purgeTrashItem(id)}
+        onClearAll={() => void clearTrash()}
+      />
+    ) : (
+      collectionBody
+    );
 
-            <EntryForm
-              key={`${editingEntry?.id ?? 'new-entry'}-${selectedFolderId ?? 'all'}`}
-              folders={folders}
-              platformLabels={platformLabels}
-              recognizer={settings.recognizeMetadata ? recognizer : null}
-              initial={
-                editingEntry === null
-                  ? emptyDraft(selectedFolderId ?? HOME_FOLDER_ID)
-                  : {
-                      title: editingEntry.title ?? '',
-                      url: editingEntry.url ?? '',
-                      author: editingEntry.author ?? '',
-                      platformLabelId: editingEntry.platformLabelId ?? '',
-                      contentLabels: formatContentLabels(editingEntry.contentLabels),
-                      folderIds: editingEntry.folderIds,
-                    }
-              }
-              submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
-              autoFocus={editingEntry !== null}
-              onSubmit={saveEntry}
-              onCancel={editingEntry === null ? undefined : () => setEditingId(null)}
-            />
+  const pageIndex = PAGE_DEFS.findIndex((definition) => definition.id === page);
 
-            {visibleEntries.length === 0 ? (
-              <p className="empty">{emptyMessage}</p>
-            ) : (
-              <ul className="entry-list" aria-label="收藏条目">
-                {visibleEntries.map((entry) => (
-                  <li key={entry.id} className="entry">
-                    <div className="entry-text">
-                      {entry.title !== null && <span className="entry-title">{entry.title}</span>}
-                      <span className="entry-primary">{entry.url ?? entry.author}</span>
-                      {entry.url !== null && entry.author !== null && (
-                        <span className="entry-secondary">{entry.author}</span>
-                      )}
-                      <span className="entry-paths">
-                        {entry.folderIds
-                          .map((folderId) => folderPath(folders, folderId))
-                          .sort((left, right) => left.localeCompare(right))
-                          .join(' · ')}
-                      </span>
-                      {(entry.platformLabelName !== null || entry.contentLabels.length > 0) && (
-                        <span className="entry-labels">
-                          {entry.platformLabelName !== null && (
-                            <span className="chip">{entry.platformLabelName}</span>
-                          )}
-                          {entry.contentLabels.map((label) => (
-                            <span key={label} className="chip">
-                              #{label}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </div>
-                    <div className="entry-actions">
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setEditingId(entry.id)}
-                      >
-                        编辑
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`删除 ${entry.title ?? entry.url ?? entry.author ?? '条目'}`}
-                        onClick={() => void deleteEntry(entry.id)}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </main>
-    </div>
+  return (
+    <>
+      <div className="bg-waves" aria-hidden="true">
+        <GradientWaves
+          {...DUSK}
+          lightMode={light}
+          paused={reduced}
+          mouseInteraction={!reduced}
+          reducedMotion={reduced}
+        />
+      </div>
+      <div className="bg-veil" aria-hidden="true" />
+
+      {view === 'entry' ? (
+        <section className="entry" aria-labelledby="brand">
+          <div className="entry-center">
+            <h1 id="brand" className="brand-lockup">
+              Star Everything
+            </h1>
+            <button
+              ref={orbRef}
+              className={`orb-hit${picker === 'entry' ? ' opening' : ''}`}
+              onClick={() => openPicker('entry')}
+              aria-label="打开页面切换器"
+            >
+              <Orb interactive={!reduced} paused={reduced} reducedMotion={reduced} />
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="workspace" data-morphing={morphing ? 'true' : undefined}>
+          <div className="topbar">
+            <button
+              ref={brandOrbRef}
+              className="brand-orb"
+              onClick={returnToEntry}
+              aria-label="回到启动球"
+              title="回到启动球"
+            >
+              <Orb variant="mini" interactive={!reduced} paused={reduced} reducedMotion={reduced} />
+            </button>
+            <div className="nav-slot" ref={navSlotRef}>
+              <GooeyNav
+                items={PAGE_DEFS.map((definition) => ({ label: definition.label }))}
+                label="页面导航"
+                activeIndex={pageIndex < 0 ? 0 : pageIndex}
+                theme={light ? 'light' : 'dark'}
+                color={light ? '#7c5cff' : undefined}
+                activeTextColor={light ? '#ffffff' : undefined}
+                size="md"
+                frame
+                particleCount={15}
+                spread={56}
+                animationTime={600}
+                timeVariance={300}
+                gooeyness={0.5}
+                wobble={0.5}
+                hoverEffect
+                colors={NAV_COLORS}
+                reducedMotion={reduced}
+                onChange={(index) => {
+                  const next = PAGE_DEFS[index];
+                  if (next !== undefined) {
+                    setPage(next.id);
+                    setEditingId(null);
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <main className="main">
+            <div className="page-head">
+              <div>
+                <h1>{heading}</h1>
+                {isCollectionPage && <p className="sub">{`${visibleEntries.length} 条收藏`}</p>}
+              </div>
+              <div className="head-actions">
+                {page === 'trash' && (
+                  <Button
+                    tone="danger"
+                    disabled={trashItems.length === 0}
+                    onClick={() => void clearTrash()}
+                    reducedMotion={reduced}
+                  >
+                    <TrashIcon className="icon" />
+                    清空回收站
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="page-body">{pageBody}</div>
+          </main>
+        </div>
+      )}
+
+      {picker !== 'closed' && (
+        <dialog
+          ref={pickerDialogRef}
+          className="picker-box"
+          aria-label="选择页面"
+          onCancel={(event) => {
+            event.preventDefault();
+            closePicker();
+          }}
+          onClose={closePicker}
+        >
+          <div className="picker-deck" ref={deckHostRef} tabIndex={-1} onKeyDown={onPickerKeyDown}>
+            <CardSwap
+              ref={deckRef}
+              ariaLabel="页面切换器"
+              width={440}
+              height={300}
+              cardDistance={78}
+              verticalDistance={22}
+              depth={58}
+              skewAmount={8}
+              delay={4200}
+              autoplay={!reduced}
+              intro={!reduced}
+              pauseOnHover
+              reducedMotion={reduced}
+              theme={light ? 'light' : 'dark'}
+              onChange={(index) => setFrontIndex(index)}
+              onCardClick={(index) => {
+                if (index === frontIndex) {
+                  const target = PAGE_DEFS[index];
+                  if (target !== undefined) enterPage(target.id);
+                }
+              }}
+            >
+              {PAGE_DEFS.map((definition) => (
+                <Card key={definition.id} role="group" aria-label={definition.label}>
+                  <div className="deck-card">
+                    <PagePreview
+                      page={definition.id}
+                      entries={entries}
+                      folders={folders}
+                      trash={trashItems}
+                      settings={{ theme }}
+                      reducedMotion={reduced}
+                      selectedFolderId={selectedFolderId}
+                    />
+                  </div>
+                </Card>
+              ))}
+            </CardSwap>
+          </div>
+        </dialog>
+      )}
+
+      <div className="morph-ghost" ref={ghostRef} style={{ display: 'none' }} aria-hidden="true">
+        <span className="g-ball" ref={ghostBallRef} />
+        <span className="g-bar" ref={ghostBarRef} />
+      </div>
+    </>
   );
 }

@@ -15,6 +15,7 @@ npm run tauri dev           # 桌面应用
 npm test                    # Vitest + React Testing Library
 npm run build               # 类型检查 + 前端构建
 npm run format:check        # Prettier
+npm run test:visual         # Playwright 原型视觉对照（需本地原型，见下）
 npm run audit:production   # production dependency audit
 npm run mutation:check     # full TypeScript mutation run
 npm run mutation:check:incremental
@@ -22,6 +23,12 @@ npm run mutation:check:labels # quick focused run
 npm run tauri build -- --bundles deb
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+### 视觉对照
+
+`npm run test:visual` 用 Playwright 把应用与**本地定稿原型**逐场景对比（入口球、页面切换器换牌、球体转为顶部导航的中间与终止状态），并验证 Dusk 背景与导航确实由 WebGL 渲染。
+
+前置条件：先在 `prototype/` 目录运行 `npm run dev`（`http://127.0.0.1:5173`），再运行 `npm run test:visual:update` 从原型生成基准；之后 `npm run test:visual` 即可离线对比。原型、基准、差异与报告都放在被忽略的 `.visual/` 中，不入库。缺少原型或基准时用例会明确跳过并说明原因，不会静默通过。应用侧通过 `visual.html` 以确定性夹具数据挂载，构建产物不包含该入口。
 
 ## 结构
 

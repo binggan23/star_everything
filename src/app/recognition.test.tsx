@@ -10,6 +10,7 @@ import {
   BILIBILI_VIDEO_PAGE,
   DOUYIN_SHORT_LINK_PAGE,
 } from '../test/fixtures/publicPages';
+import { enterWorkspace } from '../test/enterWorkspace';
 import { createTestRecognizer } from '../test/support/publicPageFetcher';
 import { openTestRepository } from '../test/support/testRepository';
 import type { TestRepository } from '../test/support/testRepository';
@@ -26,6 +27,7 @@ function openApp(pages: Readonly<Record<string, PublicPage | null>> = {}) {
   opened = openTestRepository();
   const { recognizer, requests } = createTestRecognizer(pages);
   const view = render(<App repository={opened.repository} recognizer={recognizer} />);
+  enterWorkspace();
   return { ...opened, ...view, requests };
 }
 
@@ -197,6 +199,7 @@ describe('metadata recognition', () => {
     const warnSpy = vi.spyOn(console, 'warn');
     const logSpy = vi.spyOn(console, 'log');
     render(<App repository={opened.repository} recognizer={recognizer} />);
+    enterWorkspace();
     await screen.findByRole('heading', { name: 'Home' });
 
     const user = userEvent.setup();
