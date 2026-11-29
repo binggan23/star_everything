@@ -11,7 +11,7 @@ import type {
   SaveErrorCode,
   TrashItem,
 } from '../data/collectionRepository';
-import { buildFolderTree, folderPath, HOME_FOLDER_ID } from '../domain/collection';
+import { folderPath, HOME_FOLDER_ID } from '../domain/collection';
 import { matchesDiscovery } from '../domain/discovery';
 import { formatContentLabels } from '../domain/labels';
 import type { MetadataRecognizer } from '../domain/metadata';
@@ -20,7 +20,7 @@ import { Button } from '../components/Button';
 import { EdgeSurface } from '../components/EdgeSurface';
 import { Orb } from '../components/Orb';
 import { PagePreview } from '../components/PagePreview';
-import { TrashIcon } from '../components/icons';
+import { PlusIcon, TrashIcon } from '../components/icons';
 import CardSwap, { Card } from '../components/rb/CardSwap';
 import GooeyNav from '../components/rb/GooeyNav';
 import GradientWaves from '../components/rb/GradientWaves';
@@ -30,7 +30,11 @@ import { ContentLabelManager } from './ContentLabelManager';
 import { EntryForm } from './EntryForm';
 import type { EntryDraft, SubmitResult } from './EntryForm';
 import { FolderPanel } from './FolderPanel';
-import { FolderTree } from './FolderTree';
+import { DataTable } from './DataTable';
+import { EntryDetail } from './EntryDetail';
+import type { DetailTarget } from './EntryDetail';
+import { entryColumns, newestFirst } from './entryColumns';
+import { CollectionsPage } from './pages/FoldersPage';
 import { PAGE_DEFS } from './navigation';
 import type { PageId } from './navigation';
 import { PlatformLabelManager } from './PlatformLabelManager';
@@ -134,6 +138,12 @@ export function App({
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /**
+   * The collections page keeps only the tree, the list and the row detail in its body, so
+   * its create form is mounted on demand (#23 replaces this with the shared dialog).
+   */
+  const [creatingEntry, setCreatingEntry] = useState(false);
+  const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [replaceCount, setReplaceCount] = useState(0);
 
@@ -227,6 +237,28 @@ export function App({
   }, []);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  // ---- row detail: a sibling pane, focus returns to the row that opened it ----
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const detailReturnPending = useRef(false);
+
+  useEffect(() => {
+    if (detail !== null || !detailReturnPending.current) return;
+    detailReturnPending.current = false;
+    const back = detailOrigin.current;
+    detailOrigin.current = null;
+    if (back !== null && back.isConnected) back.focus();
+  }, [detail]);
+
+  const openDetail = useCallback((entry: Entry, origin: HTMLElement) => {
+    detailOrigin.current = origin;
+    setDetail({ kind: 'entry', entry });
+  }, []);
+
+  const closeDetail = useCallback(() => {
+    detailReturnPending.current = true;
+    setDetail(null);
+  }, []);
 
   // ---- picker: open, close, and hand focus back to where it was ----
   const returnFocusPending = useRef(false);
@@ -441,6 +473,7 @@ export function App({
       }
 
       setEditingId(null);
+      setCreatingEntry(false);
       reload();
       return { saved: true };
     },
@@ -547,6 +580,7 @@ export function App({
     async (id: string) => {
       await repository.deleteEntry(id);
       if (editingId === id) setEditingId(null);
+      setDetail(null);
       reload();
     },
     [repository, editingId, reload],
@@ -744,123 +778,125 @@ export function App({
     </form>
   );
 
-  const entryList =
-    visibleEntries.length === 0 ? (
-      <p className="empty">{emptyMessage}</p>
-    ) : (
-      <ul className="entry-list" aria-label="收藏条目">
-        {visibleEntries.map((entry) => (
-          <li key={entry.id} className="entry-item">
-            <div className="entry-text">
-              {entry.title !== null && <span className="entry-title">{entry.title}</span>}
-              <span className="entry-primary">{entry.url ?? entry.author}</span>
-              {entry.url !== null && entry.author !== null && (
-                <span className="entry-secondary">{entry.author}</span>
-              )}
-              <span className="entry-paths">
-                {entry.folderIds
-                  .map((folderId) => folderPath(folders, folderId))
-                  .sort((left, right) => left.localeCompare(right))
-                  .join(' · ')}
-              </span>
-              {(entry.platformLabelName !== null || entry.contentLabels.length > 0) && (
-                <span className="entry-labels">
-                  {entry.platformLabelName !== null && (
-                    <span className="chip">{entry.platformLabelName}</span>
-                  )}
-                  {entry.contentLabels.map((label) => (
-                    <span key={label} className="chip">
-                      #{label}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </div>
-            <div className="entry-actions">
-              <button type="button" className="secondary" onClick={() => setEditingId(entry.id)}>
-                编辑
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                aria-label={`删除 ${entry.title ?? entry.url ?? entry.author ?? '条目'}`}
-                onClick={() => void deleteEntry(entry.id)}
-              >
-                删除
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
+  const detailSide: 'left' | 'right' = page === 'folders' ? 'right' : 'left';
+  const detailNode = detail !== null && (
+    <EntryDetail
+      target={detail}
+      side={detailSide}
+      folders={folders}
+      reducedMotion={reduced}
+      onClose={closeDetail}
+      onEdit={(id) => {
+        setDetail(null);
+        setEditingId(id);
+      }}
+      onDiscard={(id) => void deleteEntry(id)}
+    />
+  );
 
-  const treePanel = (
-    <div className="tree-panel" aria-label="收藏夹">
-      <FolderTree
-        nodes={buildFolderTree(folders)}
-        selectedId={page === 'folders' ? selectedFolderId : null}
-        onSelect={(folderId) => {
-          setSelectedFolderId(folderId);
-          setPage('folders');
-          setEditingId(null);
-        }}
+  const folderFooter = selectedFolder !== undefined && (
+    <div className="tree-footer">
+      <FolderPanel
+        key={selectedFolder.id}
+        folders={folders}
+        folder={selectedFolder}
+        entryCount={entries.length}
+        onCreate={createFolder}
+        onRename={renameFolder}
+        onMove={moveFolder}
+        onDelete={deleteFolder}
+        reducedMotion={reduced}
       />
-      {selectedFolder !== undefined && (
-        <FolderPanel
-          key={selectedFolder.id}
-          folders={folders}
-          folder={selectedFolder}
-          entryCount={entries.length}
-          onCreate={createFolder}
-          onRename={renameFolder}
-          onMove={moveFolder}
-          onDelete={deleteFolder}
-          reducedMotion={reduced}
-        />
-      )}
     </div>
   );
 
-  const collectionBody = (
+  // The filter page keeps its always-available create form until #22/#23 move it into the
+  // shared toolbar and dialog; the collections page mounts it only when asked for.
+  const showCreateForm = creatingEntry || page === 'filter';
+  const entryForm =
+    editingEntry !== null || showCreateForm ? (
+      <EntryForm
+        key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
+        folders={folders}
+        platformLabels={platformLabels}
+        recognizer={settings?.recognizeMetadata === true ? recognizer : null}
+        initial={
+          editingEntry === null
+            ? emptyDraft(page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID)
+            : {
+                title: editingEntry.title ?? '',
+                url: editingEntry.url ?? '',
+                author: editingEntry.author ?? '',
+                platformLabelId: editingEntry.platformLabelId ?? '',
+                contentLabels: formatContentLabels(editingEntry.contentLabels),
+                folderIds: editingEntry.folderIds,
+              }
+        }
+        submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
+        autoFocus={editingEntry !== null}
+        onSubmit={saveEntry}
+        onCancel={
+          editingEntry === null
+            ? () => setCreatingEntry(false)
+            : () => {
+                setEditingId(null);
+                setCreatingEntry(false);
+              }
+        }
+      />
+    ) : null;
+
+  const labelManagers = (
+    <>
+      {labelManagerToggle}
+      {contentLabelManagerToggle}
+      {labelManager}
+      {contentLabelManager}
+    </>
+  );
+
+  const filterBody = (
     <div className="collection-layout">
-      {page === 'folders' ? treePanel : null}
       <div className="collection-main">
         {discoveryForm}
-
-        {labelManagerToggle}
-        {contentLabelManagerToggle}
-        {labelManager}
-        {contentLabelManager}
-
-        <EntryForm
-          key={`${editingEntry?.id ?? 'new-entry'}-${page}-${selectedFolderId ?? 'all'}`}
-          folders={folders}
-          platformLabels={platformLabels}
-          recognizer={settings?.recognizeMetadata === true ? recognizer : null}
-          initial={
-            editingEntry === null
-              ? emptyDraft(
-                  page === 'folders' ? (selectedFolderId ?? HOME_FOLDER_ID) : HOME_FOLDER_ID,
-                )
-              : {
-                  title: editingEntry.title ?? '',
-                  url: editingEntry.url ?? '',
-                  author: editingEntry.author ?? '',
-                  platformLabelId: editingEntry.platformLabelId ?? '',
-                  contentLabels: formatContentLabels(editingEntry.contentLabels),
-                  folderIds: editingEntry.folderIds,
-                }
-          }
-          submitLabel={editingEntry === null ? '保存条目' : '保存修改'}
-          autoFocus={editingEntry !== null}
-          onSubmit={saveEntry}
-          onCancel={editingEntry === null ? undefined : () => setEditingId(null)}
+        {entryForm}
+        {labelManagers}
+        <DataTable
+          label="收藏条目"
+          columns={entryColumns(folders)}
+          rows={newestFirst(visibleEntries)}
+          rowKey={(entry) => entry.id}
+          empty={emptyMessage}
+          onRowActivate={openDetail}
         />
-
-        {entryList}
       </div>
+      {detailNode}
     </div>
   );
+
+  const collectionsBody =
+    selectedFolder === undefined ? null : (
+      <>
+        {entryForm}
+        <CollectionsPage
+          folders={folders}
+          entries={entries}
+          visibleEntries={visibleEntries}
+          selectedFolderId={selectedFolder.id}
+          onSelectFolder={(folderId) => {
+            setSelectedFolderId(folderId);
+            setEditingId(null);
+            setDetail(null);
+          }}
+          treeFooter={folderFooter}
+          onActivateEntry={openDetail}
+          empty={emptyMessage}
+          detailSide="right"
+          detail={detailNode}
+          reducedMotion={reduced}
+        />
+      </>
+    );
 
   const pageBody =
     status === 'loading' ? (
@@ -929,8 +965,10 @@ export function App({
         onPurge={(id) => void purgeTrashItem(id)}
         onClearAll={() => void clearTrash()}
       />
+    ) : page === 'folders' ? (
+      collectionsBody
     ) : (
-      collectionBody
+      filterBody
     );
 
   const pageIndex = PAGE_DEFS.findIndex((definition) => definition.id === page);
@@ -1000,6 +1038,7 @@ export function App({
                   if (next !== undefined) {
                     setPage(next.id);
                     setEditingId(null);
+                    setCreatingEntry(false);
                   }
                 }}
               />
@@ -1013,6 +1052,20 @@ export function App({
                 {isCollectionPage && <p className="sub">{`${visibleEntries.length} 条收藏`}</p>}
               </div>
               <div className="head-actions">
+                {page === 'folders' && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      setEditingId(null);
+                      setCreatingEntry(true);
+                    }}
+                    reducedMotion={reduced}
+                  >
+                    <PlusIcon className="icon" />
+                    新增收藏
+                  </Button>
+                )}
                 {page === 'trash' && (
                   <Button
                     tone="danger"

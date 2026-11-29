@@ -174,6 +174,8 @@ describe('page picker shortcut', () => {
     await user.keyboard('{Enter}');
     await screen.findByRole('heading', { name: 'Home' });
 
+    // Typing must not be intercepted wherever a text control lives; 筛选页 keeps the form.
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     const authorField = screen.getByLabelText('作者');
     await user.click(authorField);
     await user.keyboard('{Control>}k{/Control}');
@@ -258,10 +260,17 @@ describe('existing entry points', () => {
     await user.keyboard('{Enter}');
     await screen.findByRole('heading', { name: 'Home' });
 
+    // The collections page keeps the tree, the table and an add action; the search field and
+    // the always-available form stay on 筛选页 until #22/#23 restyle them.
     expect(screen.getByRole('button', { name: 'Home' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: '搜索' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '收藏条目' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新增收藏' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    expect(await screen.findByRole('searchbox', { name: '搜索' })).toBeInTheDocument();
     expect(screen.getByLabelText('作者')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '保存条目' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
     expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();

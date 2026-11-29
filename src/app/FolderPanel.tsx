@@ -2,6 +2,8 @@ import { useId, useRef, useState } from 'react';
 
 import { collectFolderSubtree, folderPath, HOME_FOLDER_ID } from '../domain/collection';
 import type { Folder, FolderDeleteMode } from '../data/collectionRepository';
+import { Button } from '../components/Button';
+import { FolderPlusIcon } from '../components/icons';
 import { ConfirmDialog } from './ConfirmDialog';
 
 export type FolderPanelProps = {
@@ -82,9 +84,10 @@ export function FolderPanel({
   return (
     <div className="folder-panel">
       <div className="folder-actions">
-        <button type="button" className="secondary" onClick={() => open('create')}>
-          新建子收藏夹
-        </button>
+        <Button tone="primary" className="folder-create-btn" onClick={() => open('create')}>
+          <FolderPlusIcon className="icon" />
+          新增收藏夹
+        </Button>
         {folder.id !== HOME_FOLDER_ID && (
           <>
             <button type="button" className="secondary" onClick={() => open('rename')}>
