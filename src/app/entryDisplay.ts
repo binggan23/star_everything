@@ -23,11 +23,12 @@ export function platformTone(name: string | null): string {
 }
 
 /** Full collection paths for an entry, sorted so multiple memberships read stably. */
+/**
+ * The collection paths of an entry, in membership order. The prototype renders them in the
+ * order the entry joined them, so a tag list never reshuffles when a path is renamed.
+ */
 export function entryFolderPaths(entry: Entry, folders: readonly Folder[]): string[] {
-  return entry.folderIds
-    .map((id) => folderPath(folders, id))
-    .filter((path) => path !== '')
-    .sort((left, right) => left.localeCompare(right));
+  return entry.folderIds.map((id) => folderPath(folders, id)).filter((path) => path !== '');
 }
 
 /** The last segment of a collection path, used in the table's narrow folder cells. */

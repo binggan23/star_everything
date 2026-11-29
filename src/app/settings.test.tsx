@@ -80,7 +80,7 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
 
   await user.click(screen.getByRole('button', { name: '筛选页' }));
   expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
   expect(await entryRow('手动收藏的作者')).toBeInTheDocument();
@@ -123,11 +123,13 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   await createFolder(user, 'Home', '资料');
   await createFolder(user, '资料', '设计');
   await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await openCreateForm(user);
   await user.selectOptions(screen.getByLabelText('平台标签'), 'Bilibili');
   await user.type(screen.getByLabelText('内容标签'), '#笔记');
   await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
   // The backup test files entries from 筛选页, which keeps its always-available form.
   await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '留存作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
   await entryRow('留存作者');
@@ -238,16 +240,21 @@ it('merges a repeated backup by stable ID and keeps independently saved entries 
     const table = screen.getByRole('table', { name: '收藏条目' });
     expect(within(table).getAllByRole('row')).toHaveLength(3); // header + both entries
     expect(within(table).getByText('本地保存')).toBeInTheDocument();
-    expect(within(table).getByText('#note')).toBeInTheDocument();
-    expect(within(table).getByText('#Note')).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox', { name: '#note' })).toHaveLength(1);
-    expect(screen.getAllByRole('checkbox', { name: '#Note' })).toHaveLength(1);
+    expect(within(table).getByText('note')).toBeInTheDocument();
+    expect(within(table).getByText('Note')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '内容标签列排序与筛选' }));
+    const filters = await screen.findByRole('dialog', { name: '内容标签' });
+    expect(within(filters).getAllByRole('checkbox', { name: '#note' })).toHaveLength(1);
+    expect(within(filters).getAllByRole('checkbox', { name: '#Note' })).toHaveLength(1);
+    await user.click(within(filters).getByRole('button', { name: '取消' }));
+    await openSettings(user);
     const contentToggle = screen.getByRole('button', { name: '管理内容标签' });
     if (contentToggle.getAttribute('aria-expanded') !== 'true') await user.click(contentToggle);
     const contentManager = screen.getByRole('region', { name: '内容标签管理' });
     expect(within(contentManager).getAllByText('#Note')).toHaveLength(1);
     expect(within(contentManager).getAllByText('#note')).toHaveLength(1);
     // #Note and #note are separate records, one for each stable ID.
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
     if (!edited) {
       const detail = await openRowDetail(user, '来自备份');
       await user.click(within(detail).getByRole('button', { name: '编辑' }));
@@ -286,6 +293,7 @@ it('replaces the entire local state only after confirmation and restores a delet
   await createFolder(user, 'Home', '原收藏夹');
   await createFolder(user, '原收藏夹', '原子收藏夹');
   await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await openCreateForm(user);
   await user.click(screen.getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }));
   await user.selectOptions(screen.getByLabelText('平台标签'), '小红书');
   await addAuthor(user, '回收站里的作者', undefined, '#可恢复');
@@ -348,7 +356,7 @@ it('replaces the entire local state only after confirmation and restores a delet
   // The table shows collection names; the full path stays on the tag as its title.
   expect(within(entry).getByTitle('Home')).toBeInTheDocument();
   expect(within(entry).getByTitle('Home / 原收藏夹 / 原子收藏夹')).toBeInTheDocument();
-  expect(within(entry).getByText('#可恢复')).toBeInTheDocument();
+  expect(within(entry).getByText('可恢复')).toBeInTheDocument();
   expect(within(entry).getByText('小红书')).toBeInTheDocument();
 });
 

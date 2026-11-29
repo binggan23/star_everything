@@ -176,6 +176,7 @@ describe('page picker shortcut', () => {
 
     // Typing must not be intercepted wherever a text control lives; 筛选页 keeps the form.
     await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await user.click(screen.getByRole('button', { name: '新增收藏' }));
     const authorField = screen.getByLabelText('作者');
     await user.click(authorField);
     await user.keyboard('{Control>}k{/Control}');
@@ -268,6 +269,7 @@ describe('existing entry points', () => {
 
     await user.click(screen.getByRole('button', { name: '筛选页' }));
     expect(await screen.findByRole('searchbox', { name: '搜索' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '新增收藏' }));
     expect(screen.getByLabelText('作者')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '保存条目' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '收藏夹页' }));

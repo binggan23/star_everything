@@ -504,6 +504,7 @@ caption {
   background: color-mix(in oklab, var(--raised) 70%, var(--base));
   color: var(--muted);
   height: 38px;
+  padding-block: 1px;
   padding-inline: 12px;
   font-size: 11px;
   font-weight: 560;
@@ -550,7 +551,7 @@ caption {
   border-top: 1px solid var(--line-soft);
   padding: 8px 12px;
   font-size: 12px;
-  vertical-align: top;
+  vertical-align: middle;
 }
 .data-table tbody th.dt__cell {
   font-weight: 620;
@@ -582,8 +583,14 @@ td.dt__empty {
   color: var(--muted);
 }
 .title-cell {
-  display: block;
-  min-width: 0;
+  /* Matches the prototype: the primary value breaks inside a word only when the cell
+     cannot hold it, so a long title still wraps instead of pushing the table wider. */
+  display: grid;
+  gap: 3px;
+  /* The primary value keeps a readable measure instead of filling the whole column, so a
+     long title wraps rather than stretching one line across the cell (design.md). */
+  min-width: 150px;
+  max-width: 230px;
   overflow-wrap: anywhere;
 }
 .tag {
@@ -632,6 +639,17 @@ td.dt__empty {
 }
 .collection-layout--tree {
   grid-template-columns: clamp(200px, 24%, 260px) minmax(0, 1fr);
+}
+.filter-page {
+  /* Without a detail pane the filter list sizes to its rows, like the prototype: the page
+     body keeps the spare height instead of stretching the table to the window edge. */
+  flex: 0 1 auto;
+}
+.filter-page.has-detail {
+  /* Beside a docked pane the grid fills the page body so the list and the pane share one
+     height, exactly as the prototype's `page-body.has-detail` grid does. */
+  flex: 1;
+  min-height: 0;
 }
 .collection-layout.has-detail--left[data-detail-placement='docked'] {
   grid-template-columns: clamp(250px, 26%, 330px) minmax(0, 1fr);
@@ -1482,8 +1500,11 @@ dialog.laser-shell::backdrop {
     min-width: 0;
     table-layout: fixed;
   }
-  .dt__cell,
-  .data-table thead th {
+  /* Bare element selectors, exactly like the prototype: the `tbody th, tbody td`
+     padding rule outranks them, so the compressed padding only applies where that rule
+     does not reach. Widening the selector here silently changes every cell's width. */
+  th,
+  td {
     padding-inline: 6px;
     overflow-wrap: break-word;
   }
@@ -1819,7 +1840,10 @@ dialog.filter-dialog .column-filters {
   overflow: visible;
 }
 .filter-check {
-  min-height: 34px;
+  /* The prototype's column dialog renders these at the SpringCheck base row height: the
+     component stylesheet loads after this file there, so its --sc-row wins. Keep the same
+     cascade result here instead of relying on import order. */
+  min-height: var(--sc-row, 44px);
 }
 .spring-check.ftree__spring {
   flex: 1;

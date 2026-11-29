@@ -57,6 +57,68 @@ async function discardEntry(user: ReturnType<typeof userEvent.setup>, name: stri
   );
 }
 
+async function openSettings(user: ReturnType<typeof userEvent.setup>) {
+  if (screen.queryByRole('heading', { name: '设置' }) !== null) return;
+  await user.click(screen.getByRole('button', { name: '设置' }));
+  await screen.findByRole('heading', { name: '设置' });
+}
+
+async function openLabelManager(user: ReturnType<typeof userEvent.setup>, type: '平台' | '内容') {
+  if (screen.queryByRole('heading', { name: '设置' }) === null) await openSettings(user);
+  const name = type === '平台' ? '管理平台标签' : '管理内容标签';
+  const toggle = screen.getByRole('button', { name });
+  if (toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
+}
+
+async function showFilterPage(user: ReturnType<typeof userEvent.setup>) {
+  if (screen.queryByRole('heading', { name: '筛选页' }) === null) {
+    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await screen.findByRole('heading', { name: '筛选页' });
+  }
+}
+
+async function openFilter(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await screen.findByRole('heading', { name: '筛选页' });
+  await user.click(screen.getByRole('button', { name: '新增收藏' }));
+}
+
+async function columnDialog(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await showFilterPage(user);
+  await user.click(screen.getByRole('button', { name: `${label}列排序与筛选` }));
+  return screen.findByRole('dialog', { name: label });
+}
+
+async function applyFilterChoice(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  option: string,
+) {
+  const dialog = await columnDialog(user, label);
+  await user.click(within(dialog).getByRole('checkbox', { name: option }));
+  await user.click(within(dialog).getByRole('button', { name: '应用' }));
+}
+
+async function expectFilterChoice(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  option: string,
+) {
+  const dialog = await columnDialog(user, label);
+  expect(within(dialog).getByRole('checkbox', { name: option })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: '取消' }));
+}
+
+async function expectNoFilterChoice(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  option: string,
+) {
+  const dialog = await columnDialog(user, label);
+  expect(within(dialog).queryByRole('checkbox', { name: option })).not.toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: '取消' }));
+}
+
 /** Fails when no row matches, i.e. the entry is not anywhere in the list. */
 function expectNoEntryRow(name: string) {
   expect(screen.queryByRole('row', { name: new RegExp(escape(name)) })).not.toBeInTheDocument();
@@ -115,7 +177,7 @@ describe('collection', () => {
     expect(screen.getByRole('button', { name: '筛选页' })).toBeInTheDocument();
     expect(screen.getByText('没有符合条件的条目。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     expect(await screen.findByRole('heading', { name: '筛选页' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '筛选页' })).toHaveAttribute('aria-current', 'page');
@@ -190,7 +252,7 @@ describe('collection', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     const url = 'https://www.douyin.com/video/7300000000000000000';
 
     for (const expectedCount of [1, 2]) {
@@ -403,7 +465,7 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 生活' }));
@@ -435,7 +497,7 @@ describe('nested collections', () => {
     await createCollection(user, '科技', '前端');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.type(screen.getByLabelText('作者'), '组件库');
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技 / 前端' }));
@@ -460,7 +522,7 @@ describe('nested collections', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', 'Rust 笔记');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.type(screen.getByLabelText('作者'), '影视飓风');
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / Rust 笔记' }));
@@ -477,7 +539,7 @@ describe('nested collections', () => {
 
     await user.clear(search);
     await user.type(search, '不存在');
-    expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
+    expect(await screen.findByText('没有匹配结果。')).toBeInTheDocument();
   });
 
   it('combines search with a collection filter using AND', async () => {
@@ -487,7 +549,7 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '番茄工作法', 'Home / 科技');
     await addEntryTo(user, '其他条目', 'Home / 科技');
     await addEntryTo(user, '番茄日记', 'Home / 生活');
@@ -506,7 +568,7 @@ describe('nested collections', () => {
 
     // The search is still shared state: clearing it on 筛选页 brings every match back,
     // including the one filed under the other collection.
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.clear(screen.getByRole('searchbox', { name: '搜索' }));
     expect(await entryRow('其他条目')).toBeInTheDocument();
     expect(await entryRow('番茄工作法')).toBeInTheDocument();
@@ -520,14 +582,14 @@ describe('nested collections', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '影视飓风', 'Home / 科技');
 
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '生活' }));
     expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await editEntry(user, '影视飓风');
     await user.click(screen.getByRole('checkbox', { name: 'Home / 科技' }));
     await user.click(screen.getByRole('checkbox', { name: 'Home / 生活' }));
@@ -566,27 +628,137 @@ describe('nested collections', () => {
   }
 });
 describe('labels and discovery', () => {
+  it('applies ascending and descending sort choices to the visible table', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await openFilter(user);
+
+    const titleHeader = screen.getByRole('columnheader', { name: /标题/ });
+    await user.click(within(titleHeader).getByRole('button', { name: '标题列排序与筛选' }));
+    let dialog = await screen.findByRole('dialog', { name: '标题' });
+    await user.click(within(dialog).getByRole('radio', { name: '升序' }));
+    await user.click(within(dialog).getByRole('button', { name: '应用' }));
+    expect(titleHeader).toHaveAttribute('aria-sort', 'ascending');
+
+    await user.click(within(titleHeader).getByRole('button', { name: '标题列排序与筛选' }));
+    dialog = await screen.findByRole('dialog', { name: '标题' });
+    await user.click(within(dialog).getByRole('radio', { name: '降序' }));
+    await user.click(within(dialog).getByRole('button', { name: '应用' }));
+    expect(titleHeader).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('removes an applied filter pill individually and clear-all also clears search', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await openFilter(user);
+
+    await applyFilterChoice(user, '平台', 'Bilibili');
+    const pill = screen.getByRole('button', { name: '移除筛选：平台 · Bilibili' });
+    await user.click(pill);
+    expect(
+      screen.queryByRole('button', { name: '移除筛选：平台 · Bilibili' }),
+    ).not.toBeInTheDocument();
+
+    await applyFilterChoice(user, '平台', 'Bilibili');
+    await user.type(screen.getByRole('searchbox', { name: '搜索' }), '不存在');
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(screen.getByRole('searchbox', { name: '搜索' })).toHaveValue('');
+    expect(
+      screen.queryByRole('button', { name: '移除筛选：平台 · Bilibili' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('opens filter details from the left and Escape restores row focus', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await openFilter(user);
+    await user.type(screen.getByLabelText('作者'), '键盘筛选作者');
+    await user.click(screen.getByRole('button', { name: '保存条目' }));
+
+    const row = await entryRow('键盘筛选作者');
+    row.focus();
+    await user.keyboard('{Enter}');
+    const detail = await screen.findByRole('region', { name: '收藏详情' });
+    expect(detail).toHaveAttribute('data-side', 'left');
+    expect(detail).toHaveAttribute('data-placement', 'docked');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+  });
+
+  it('distinguishes loading and read failure on the filter page', async () => {
+    const loadingRepository = openTestRepository();
+    opened = loadingRepository;
+    vi.spyOn(loadingRepository.repository, 'listEntries').mockReturnValue(new Promise(() => {}));
+    const { recognizer } = createTestRecognizer();
+    const view = render(<App repository={loadingRepository.repository} recognizer={recognizer} />);
+    views.push(view);
+    enterWorkspace();
+    await userEvent.setup().click(await screen.findByRole('button', { name: '筛选页' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('加载中');
+    view.unmount();
+    views.pop();
+    loadingRepository.dispose();
+    opened = undefined;
+
+    const failed = openTestRepository();
+    opened = failed;
+    vi.spyOn(failed.repository, 'listEntries').mockRejectedValue(new Error('read failed'));
+    const failedView = render(<App repository={failed.repository} recognizer={recognizer} />);
+    views.push(failedView);
+    enterWorkspace();
+    await userEvent.setup().click(await screen.findByRole('button', { name: '筛选页' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法读取本地数据');
+  });
+
+  it('applies column sorting only after applying the dialog', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await openFilter(user);
+
+    await user.click(screen.getByRole('button', { name: '标题列排序与筛选' }));
+    const dialog = await screen.findByRole('dialog', { name: '标题' });
+    expect(within(dialog).getByRole('radio', { name: '升序' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: '升序' }));
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog', { name: '标题' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /标题/ })).not.toHaveAttribute('aria-sort');
+  });
+
+  it('shows a filter page column dialog instead of inline filter groups', async () => {
+    const user = userEvent.setup();
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await openFilter(user);
+
+    await user.click(screen.getByRole('button', { name: '平台列排序与筛选' }));
+    const dialog = await screen.findByRole('dialog', { name: '平台' });
+    expect(within(dialog).getByRole('checkbox', { name: 'Bilibili' })).toBeInTheDocument();
+  });
+
   it('offers the seeded platform labels as filters', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
-    expect(await screen.findByRole('checkbox', { name: 'Bilibili' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '抖音' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '小红书' })).toBeInTheDocument();
+    await expectFilterChoice(user, '平台', 'Bilibili');
+    await expectFilterChoice(user, '平台', '抖音');
+    await expectFilterChoice(user, '平台', '小红书');
   });
 
   it('adds, renames, and removes platform labels', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await openLabelManager(user, '平台');
     await user.type(screen.getByLabelText('新平台标签'), 'YouTube');
     await user.click(screen.getByRole('button', { name: '添加平台标签' }));
-    expect(await screen.findByRole('checkbox', { name: 'YouTube' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '重命名 抖音' }));
     const nameField = screen.getByLabelText('平台标签名称');
@@ -594,16 +766,17 @@ describe('labels and discovery', () => {
     await user.type(nameField, 'Douyin');
     await user.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByRole('checkbox', { name: 'Douyin' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: '抖音' })).not.toBeInTheDocument();
-
     await user.click(screen.getByRole('button', { name: '删除 Bilibili' }));
-
     await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: 'Bilibili' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: '删除 Bilibili' })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole('checkbox', { name: 'Douyin' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '小红书' })).toBeInTheDocument();
+
+    // Label management lives in Settings; the reusable filters live on 筛选页.
+    await expectFilterChoice(user, '平台', 'YouTube');
+    await expectFilterChoice(user, '平台', 'Douyin');
+    await expectNoFilterChoice(user, '平台', '抖音');
+    await expectNoFilterChoice(user, '平台', 'Bilibili');
+    await expectFilterChoice(user, '平台', '小红书');
   });
 
   it('saves a titled entry with a platform label and content labels', async () => {
@@ -626,8 +799,8 @@ describe('labels and discovery', () => {
     expect(within(row).getByText('React 教程')).toBeInTheDocument();
     expect(within(row).getByText('Alice')).toBeInTheDocument();
     expect(within(row).getByText('Bilibili')).toBeInTheDocument();
-    expect(within(row).getByText('#前端')).toBeInTheDocument();
-    expect(within(row).getByText('#React')).toBeInTheDocument();
+    expect(within(row).getByText('前端')).toBeInTheDocument();
+    expect(within(row).getByText('React')).toBeInTheDocument();
     // The full URL lives in the row detail, not in the dense table cell.
     const detail = await openRowDetail(user, 'React 教程');
     expect(
@@ -639,7 +812,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     for (const [title, author, labels] of [
       ['第一篇', '作者一', '#音乐 #生活'],
@@ -652,16 +825,16 @@ describe('labels and discovery', () => {
       await entryRow(title);
     }
 
-    expect(await screen.findByRole('checkbox', { name: '#音乐' })).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox', { name: '#音乐' })).toHaveLength(1);
-    expect(screen.getByRole('checkbox', { name: '#生活' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#音乐');
+    await expectFilterChoice(user, '内容标签', '#音乐');
+    await expectFilterChoice(user, '内容标签', '#生活');
   });
 
   it('keeps content labels available until the last use is removed', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     for (const [title, author, labels] of [
       ['第一篇', '作者一', '#音乐 #生活'],
@@ -681,7 +854,7 @@ describe('labels and discovery', () => {
     await waitFor(() =>
       expect(screen.queryByRole('checkbox', { name: '#生活' })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole('checkbox', { name: '#音乐' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#音乐');
 
     await editEntry(user, '第二篇');
     await user.clear(screen.getByLabelText('内容标签'));
@@ -698,7 +871,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('标题'), 'React 深入');
     await user.type(screen.getByLabelText('网址'), 'https://Example.com/Course');
@@ -734,7 +907,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('标题'), 'React 入门');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -756,21 +929,21 @@ describe('labels and discovery', () => {
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await screen.findByText('剪辑技巧');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Bilibili' }));
+    await applyFilterChoice(user, '平台', 'Bilibili');
     expect(await entryRow('React 入门')).toBeInTheDocument();
     expectNoEntryRow('剪辑技巧');
 
-    await user.click(screen.getByRole('checkbox', { name: '#视频' }));
-    expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
+    await applyFilterChoice(user, '内容标签', '#视频');
+    expect(await screen.findByText('没有匹配结果。')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '清除筛选' }));
     expect(await entryRow('React 入门')).toBeInTheDocument();
     expect(await entryRow('剪辑技巧')).toBeInTheDocument();
-    expect(screen.queryByText('没有符合条件的条目。')).not.toBeInTheDocument();
+    expect(screen.queryByText('没有匹配结果。')).not.toBeInTheDocument();
 
     const search = screen.getByLabelText('搜索');
     await user.type(search, '不存在的关键词');
-    expect(await screen.findByText('没有符合条件的条目。')).toBeInTheDocument();
+    expect(await screen.findByText('没有匹配结果。')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '清除筛选' }));
     expect(await entryRow('React 入门')).toBeInTheDocument();
@@ -782,7 +955,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     const entries = [
       { title: 'React 前端', author: 'Alice', platform: 'Bilibili', labels: '#前端' },
@@ -803,21 +976,21 @@ describe('labels and discovery', () => {
       await entryRow(entry.title);
     }
 
-    await user.click(screen.getByRole('checkbox', { name: 'Bilibili' }));
-    await user.click(screen.getByRole('checkbox', { name: '抖音' }));
+    await applyFilterChoice(user, '平台', 'Bilibili');
+    await applyFilterChoice(user, '平台', '抖音');
 
     expect(await entryRow('React 前端')).toBeInTheDocument();
     expect(await entryRow('剪辑视频')).toBeInTheDocument();
     expect(await entryRow('React 进阶')).toBeInTheDocument();
     expectNoEntryRow('今日穿搭');
 
-    await user.click(screen.getByRole('checkbox', { name: '#前端' }));
+    await applyFilterChoice(user, '内容标签', '#前端');
     expect(await entryRow('React 前端')).toBeInTheDocument();
     expect(await entryRow('React 进阶')).toBeInTheDocument();
     expectNoEntryRow('剪辑视频');
     expectNoEntryRow('今日穿搭');
 
-    await user.click(screen.getByRole('checkbox', { name: '#视频' }));
+    await applyFilterChoice(user, '内容标签', '#视频');
     expect(await entryRow('React 前端')).toBeInTheDocument();
     expect(await entryRow('剪辑视频')).toBeInTheDocument();
     expect(await entryRow('React 进阶')).toBeInTheDocument();
@@ -828,7 +1001,7 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('标题'), '一期作品');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -839,33 +1012,38 @@ describe('labels and discovery', () => {
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('一期作品');
 
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await openLabelManager(user, '平台');
     await user.click(screen.getByRole('button', { name: '重命名 Bilibili' }));
     const nameField = screen.getByLabelText('平台标签名称');
     await user.clear(nameField);
     await user.type(nameField, 'B站');
     await user.click(screen.getByRole('button', { name: '保存' }));
 
+    await showFilterPage(user);
     expect(await screen.findByRole('row', { name: /一期作品[\s\S]*B站/ })).toBeInTheDocument();
 
+    await openLabelManager(user, '平台');
     await user.click(screen.getByRole('button', { name: '删除 B站' }));
 
     await waitFor(() => expect(screen.queryByText('B站')).not.toBeInTheDocument());
+    await showFilterPage(user);
     expect(await entryRow('一期作品')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'B站' })).not.toBeInTheDocument();
+    await expectNoFilterChoice(user, '平台', 'B站');
   });
 
   it('keeps custom platform labels and content labels after a restart', async () => {
     const user = userEvent.setup();
     const first = openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await openLabelManager(user, '平台');
     await user.type(screen.getByLabelText('新平台标签'), 'YouTube');
     await user.click(screen.getByRole('button', { name: '添加平台标签' }));
-    await screen.findByRole('checkbox', { name: 'YouTube' });
+    await expectFilterChoice(user, '平台', 'YouTube');
 
+    await showFilterPage(user);
+    await user.click(screen.getByRole('button', { name: '新增收藏' }));
     await user.type(screen.getByLabelText('标题'), '旅行 Vlog');
     await user.type(screen.getByLabelText('作者'), '小林');
     await user.selectOptions(
@@ -885,18 +1063,18 @@ describe('labels and discovery', () => {
     // The collections page shows the labels in its rows; the reusable filters live on 筛选页.
     const row = await entryRow('旅行 Vlog');
     expect(within(row).getByText('YouTube')).toBeInTheDocument();
-    expect(within(row).getByText('#旅行')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
-    expect(await screen.findByRole('checkbox', { name: 'YouTube' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '#旅行' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Bilibili' })).toBeInTheDocument();
+    expect(within(row).getByText('旅行')).toBeInTheDocument();
+    await openFilter(user);
+    await expectFilterChoice(user, '平台', 'YouTube');
+    await expectFilterChoice(user, '内容标签', '#旅行');
+    await expectFilterChoice(user, '平台', 'Bilibili');
   });
 
   it('drops an active filter when its platform label is removed', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('标题'), '留在这里');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -907,13 +1085,14 @@ describe('labels and discovery', () => {
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('留在这里');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Bilibili' }));
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await applyFilterChoice(user, '平台', 'Bilibili');
+    await openLabelManager(user, '平台');
     await user.click(screen.getByRole('button', { name: '删除 Bilibili' }));
 
     await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: 'Bilibili' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: '删除 Bilibili' })).not.toBeInTheDocument(),
     );
+    await showFilterPage(user);
     expect(await entryRow('留在这里')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument();
   });
@@ -922,23 +1101,23 @@ describe('labels and discovery', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await openLabelManager(user, '平台');
     await user.click(screen.getByRole('button', { name: '添加平台标签' }));
     expect(await screen.findByText('请输入平台标签名称。')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('新平台标签'), 'bilibili');
     await user.click(screen.getByRole('button', { name: '添加平台标签' }));
     expect(await screen.findByText('平台标签已存在。')).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox', { name: 'Bilibili' })).toHaveLength(1);
+    await expectFilterChoice(user, '平台', 'Bilibili');
   });
 
   it('keeps editing an entry after its platform label is removed', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('标题'), '保留作品');
     await user.type(screen.getByLabelText('作者'), 'Alice');
@@ -950,11 +1129,14 @@ describe('labels and discovery', () => {
     await entryRow('保留作品');
 
     await editEntry(user, '保留作品');
-    await user.click(screen.getByRole('button', { name: '管理平台标签' }));
+    await openLabelManager(user, '平台');
     await user.click(screen.getByRole('button', { name: '删除 Bilibili' }));
     await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: 'Bilibili' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: '删除 Bilibili' })).not.toBeInTheDocument(),
     );
+    await showFilterPage(user);
+    const detail = await openRowDetail(user, '保留作品');
+    await user.click(within(detail).getByRole('button', { name: '编辑' }));
 
     await user.click(screen.getByRole('button', { name: '保存修改' }));
     await waitFor(() =>
@@ -972,42 +1154,44 @@ describe('content label management', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.type(screen.getByLabelText('作者'), '标签作者');
     await user.type(screen.getByLabelText('内容标签'), '#前端');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('标签作者');
 
-    await user.click(screen.getByRole('button', { name: '管理内容标签' }));
+    await openLabelManager(user, '内容');
     await user.click(screen.getByRole('button', { name: '重命名 #前端' }));
     const name = screen.getByLabelText('内容标签名称');
     await user.clear(name);
     await user.type(name, 'Web');
     await user.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByRole('checkbox', { name: '#Web' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#Web');
     expect(screen.queryByRole('checkbox', { name: '#前端' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('row', { name: /标签作者[\s\S]*#Web/ })).toBeInTheDocument();
-    expect(screen.queryByText('#前端')).not.toBeInTheDocument();
+    // The table tag shows the bare label; the `#标签` form belongs to the input and filters.
+    await showFilterPage(user);
+    expect(await screen.findByRole('row', { name: /标签作者[\s\S]*Web/ })).toBeInTheDocument();
+    expect(screen.queryByText('前端')).not.toBeInTheDocument();
   });
 
   it('deletes an unused content label but protects one still attached to an entry', async () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.type(screen.getByLabelText('作者'), '标签作者');
     await user.type(screen.getByLabelText('内容标签'), '#保留');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('标签作者');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
-    await user.click(screen.getByRole('button', { name: '管理内容标签' }));
+    await openFilter(user);
+    await openLabelManager(user, '内容');
     await screen.findByRole('button', { name: '删除 #保留' });
     await user.click(screen.getByRole('button', { name: '删除 #保留' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       '内容标签正在使用，请先从条目中移除。',
     );
-    expect(screen.getByRole('checkbox', { name: '#保留' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#保留');
 
     await editEntry(user, '标签作者');
     await user.clear(screen.getByLabelText('内容标签'));
@@ -1016,6 +1200,7 @@ describe('content label management', () => {
       expect(screen.queryByRole('button', { name: '删除 #保留' })).not.toBeInTheDocument(),
     );
 
+    await openFilter(user);
     await user.clear(screen.getByLabelText('作者'));
     await user.type(screen.getByLabelText('作者'), '临时标签作者');
     await user.clear(screen.getByLabelText('内容标签'));
@@ -1028,9 +1213,8 @@ describe('content label management', () => {
     await user.click(screen.getByRole('button', { name: '永久清除' }));
     await screen.findByText('回收站是空的。');
     // The reusable label filters and their manager live on 筛选页.
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
-    const managerToggle = await screen.findByRole('button', { name: '管理内容标签' });
-    if (managerToggle.getAttribute('aria-expanded') !== 'true') await user.click(managerToggle);
+    await openFilter(user);
+    await openLabelManager(user, '内容');
 
     const manager = await screen.findByRole('region', { name: '内容标签管理' });
     await waitFor(() => expect(within(manager).queryByText('#临时')).not.toBeInTheDocument());
@@ -1061,7 +1245,7 @@ describe('trash and recovery', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     expect(await entryRow('老番茄')).toBeInTheDocument();
   });
 
@@ -1085,7 +1269,7 @@ describe('trash and recovery', () => {
     await user.click(within(confirm).getByRole('button', { name: '永久清除' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1097,7 +1281,7 @@ describe('collection deletion', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', '科技');
     await createCollection(user, '科技', '前端');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '组件库', 'Home / 科技 / 前端');
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
@@ -1127,7 +1311,7 @@ describe('collection deletion', () => {
     await screen.findByRole('heading', { name: 'Home' });
     await createCollection(user, 'Home', '科技');
     await createCollection(user, 'Home', '生活');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await user.click(screen.getByRole('checkbox', { name: 'Home' }));
     await addEntryTo(user, '老番茄', 'Home / 生活', 'Home / 科技');
     const beforeRow = await entryRow('老番茄');
@@ -1176,7 +1360,7 @@ describe('collection trash group', () => {
     await createCollection(user, 'Home', '科技');
     await createCollection(user, '科技', '前端');
     await createCollection(user, 'Home', '生活');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '组件库', 'Home / 科技 / 前端', 'Home / 生活');
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
@@ -1201,7 +1385,7 @@ describe('collection trash group', () => {
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
     await openFolders(user);
     expect(await screen.findByRole('button', { name: '科技' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     const restoredRow = await entryRow('组件库');
     expect(rowFolderPaths(restoredRow)).toEqual(
       expect.arrayContaining(['Home / 科技 / 前端', 'Home / 生活']),
@@ -1288,7 +1472,7 @@ describe('trash retention', () => {
     await user.click(screen.getByRole('button', { name: '回收站' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1328,7 +1512,7 @@ describe('clearing the trash', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     for (const author of ['老番茄', '影视飓风']) {
       await user.type(screen.getByLabelText('作者'), author);
@@ -1346,7 +1530,7 @@ describe('clearing the trash', () => {
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     expect(await screen.findByText('还没有收藏条目。')).toBeInTheDocument();
   });
 });
@@ -1356,13 +1540,13 @@ describe('trash and content labels', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('作者'), '老番茄');
     await user.type(screen.getByLabelText('内容标签'), '#美食');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
     await entryRow('老番茄');
-    expect(await screen.findByRole('checkbox', { name: '#美食' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#美食');
 
     await discardEntry(user, '老番茄');
     await waitFor(() =>
@@ -1374,9 +1558,9 @@ describe('trash and content labels', () => {
     await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
     await screen.findByText('回收站是空的。');
 
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     expect(await entryRow('老番茄')).toBeInTheDocument();
-    expect(await screen.findByRole('checkbox', { name: '#美食' })).toBeInTheDocument();
+    await expectFilterChoice(user, '内容标签', '#美食');
   });
 });
 
@@ -1388,7 +1572,7 @@ describe('trash group under a deleted collection', () => {
     await createCollection(user, 'Home', '生活');
     await createCollection(user, '生活', '科技');
     await createCollection(user, '科技', '前端');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '组件库', 'Home / 生活 / 科技 / 前端');
 
     await openFolders(user);
@@ -1414,7 +1598,7 @@ describe('trash group under a deleted collection', () => {
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
     await openFolders(user);
     expect(await screen.findByRole('button', { name: '科技' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     const restoredRow = await entryRow('组件库');
     expect(rowFolderPaths(restoredRow)).toEqual(expect.arrayContaining(['Home / 科技 / 前端']));
   });
@@ -1456,8 +1640,8 @@ describe('collection table and row detail', () => {
     const row = within(table).getByRole('row', { name: /一篇观察/ });
     expect(within(row).getByText('小红书')).toBeInTheDocument();
     expect(within(row).getByText('林间来信')).toBeInTheDocument();
-    expect(within(row).getByText('#排版')).toBeInTheDocument();
-    expect(within(row).getByText('#设计')).toBeInTheDocument();
+    expect(within(row).getByText('排版')).toBeInTheDocument();
+    expect(within(row).getByText('设计')).toBeInTheDocument();
     expect(within(row).getByText('Home')).toBeInTheDocument();
     expect(within(row).getByRole('time')).toHaveTextContent(/^\d{4}-\d{2}-\d{2}$/);
   });
@@ -1466,7 +1650,7 @@ describe('collection table and row detail', () => {
     const user = userEvent.setup();
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
 
     await user.type(screen.getByLabelText('网址'), 'https://example.com/older');
     await user.click(screen.getByRole('button', { name: '保存条目' }));
@@ -1498,7 +1682,7 @@ describe('collection table and row detail', () => {
     await createCollection(user, '科技', '前端');
     await user.click(screen.getByRole('button', { name: 'Home' }));
     await createCollection(user, 'Home', '生活');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '组件库作者', 'Home / 科技 / 前端', 'Home / 生活');
     await openFolders(user);
 
@@ -1591,13 +1775,15 @@ describe('collection table and row detail', () => {
     expect(await screen.findByRole('row', { name: /改后的名字/ })).toBeInTheDocument();
   });
 
-  it('shows the column headers as inert buttons until the sort dialog lands', async () => {
+  it('opens the shared column dialog from every table header', async () => {
     openApp();
     await screen.findByRole('heading', { name: 'Home' });
     const table = await screen.findByRole('table', { name: '收藏条目' });
 
     for (const label of ['标题', '平台', '作者', '内容标签', '收藏夹', '保存时间']) {
-      expect(within(table).getByRole('button', { name: label })).toBeInTheDocument();
+      expect(
+        within(table).getByRole('button', { name: `${label}列排序与筛选` }),
+      ).toBeInTheDocument();
     }
     expect(within(table).queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument();
   });
@@ -1611,7 +1797,7 @@ describe('collection tree', () => {
     await createCollection(user, 'Home', '科技');
     await user.click(await screen.findByRole('button', { name: '科技' }));
     await createCollection(user, '科技', '前端');
-    await user.click(screen.getByRole('button', { name: '筛选页' }));
+    await openFilter(user);
     await addEntryTo(user, '组件库作者', 'Home / 科技 / 前端');
     await openFolders(user);
 

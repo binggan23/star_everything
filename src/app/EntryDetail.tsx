@@ -9,8 +9,12 @@ import type { DetailPlacement, DetailSide } from './detailLayout';
 import type { TrashItem } from '../data/collectionRepository';
 
 /** What the pane is showing: a live entry, or an item waiting in the trash. */
-export type DetailTarget =
-  { kind: 'entry'; entry: Entry } | { kind: 'trash'; item: TrashItem; entry: Entry | null };
+export type DetailTarget = (
+  { kind: 'entry'; entry: Entry } | { kind: 'trash'; item: TrashItem; entry: Entry | null }
+) & {
+  /** The keyboard opened the pane, so it may take focus; a click leaves focus on the row. */
+  viaKeyboard?: boolean;
+};
 
 export type EntryDetailProps = {
   target: DetailTarget;
@@ -48,9 +52,10 @@ export function EntryDetail({
   const trash = target.kind === 'trash';
 
   useEffect(() => {
-    // The pane is not modal, so focus moves to its close control to make it reachable
-    // without stealing the row's place in the list when it closes again.
-    closeRef.current?.focus();
+    // The pane is not modal: it only moves focus into itself when the keyboard opened it,
+    // so a mouse click does not leave a focus ring on the close control. Either way focus
+    // returns to the row when the pane closes.
+    if (target.viaKeyboard) closeRef.current?.focus();
   }, [target]);
 
   const source = target.entry;
@@ -149,7 +154,7 @@ export function EntryDetail({
               <dd>
                 {source.contentLabels.map((label) => (
                   <span key={label} className="tag gray">
-                    #{label}
+                    {label}
                   </span>
                 ))}
               </dd>
