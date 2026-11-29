@@ -13,6 +13,8 @@ export type FolderPanelProps = {
   onRename: (name: string) => Promise<string | null>;
   onMove: (parentId: string) => Promise<string | null>;
   onDelete: (mode: FolderDeleteMode) => Promise<string | null>;
+  /** App-controlled motion preference, forwarded to the deletion confirmation. */
+  reducedMotion?: boolean;
 };
 
 type Mode = 'create' | 'rename' | 'move' | 'delete' | null;
@@ -29,6 +31,7 @@ export function FolderPanel({
   onRename,
   onMove,
   onDelete,
+  reducedMotion,
 }: FolderPanelProps) {
   const nameId = useId();
   const parentId = useId();
@@ -102,6 +105,7 @@ export function FolderPanel({
           folder={folder}
           subfolderCount={subfolderCount}
           entryCount={entryCount}
+          reducedMotion={reducedMotion}
           mode={deleteMode}
           onModeChange={setDeleteMode}
           onCancel={close}
@@ -190,6 +194,7 @@ type DeleteFolderDialogProps = {
   onCancel: () => void;
   groupName: string;
   error: string | null;
+  reducedMotion?: boolean;
 };
 
 function DeleteFolderDialog({
@@ -202,11 +207,13 @@ function DeleteFolderDialog({
   onCancel,
   groupName,
   error,
+  reducedMotion,
 }: DeleteFolderDialogProps) {
   return (
     <ConfirmDialog
       title="删除收藏夹？"
       confirmLabel="删除"
+      reducedMotion={reducedMotion}
       onConfirm={() => void onConfirm()}
       onCancel={onCancel}
     >

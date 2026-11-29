@@ -42,6 +42,9 @@ async function openSettings(user: User) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // Appearance preferences are machine-local; each test starts from the defaults.
+  window.localStorage.clear();
+  delete document.documentElement.dataset.motion;
   for (const view of views.splice(0)) view.unmount();
   const openDatabases = databases.splice(0);
   for (const database of openDatabases) database.close();
@@ -376,4 +379,259 @@ it('rejects malformed JSON, future versions, and checksum failures without offer
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   }
   expect(await (await download(user, captured)).text()).toBe(await original.text());
+});
+
+async function setOpacity(user: User, key: string, times = 1) {
+  const slider = screen.getByRole('slider', { name: '面板透明度' });
+  slider.focus();
+  for (let i = 0; i < times; i++) await user.keyboard(`{${key}}`);
+  return slider;
+}
+
+const appearanceSection = () =>
+  screen.getByRole('region', { name: '外观' }) ??
+  screen.getByRole('heading', { name: '外观' }).closest('section')!;
+
+it('applies the panel opacity live, clamped to 55–100, and persists it across remount', async () => {
+  const user = userSetup();
+  const first = openApp();
+  await openSettings(user);
+
+  const slider = await setOpacity(user, 'ArrowLeft');
+  expect(slider).toHaveAttribute('aria-valuemin', '55');
+  expect(slider).toHaveAttribute('aria-valuemax', '100');
+  expect(slider).toHaveAttribute('aria-valuenow', '90');
+  expect(within(appearanceSection()).getByText('90%')).toBeInTheDocument();
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.9');
+
+  // Home/End bottom out at the documented range, never at the control's number range.
+  await setOpacity(user, 'Home');
+  expect(slider).toHaveAttribute('aria-valuenow', '55');
+  expect(within(appearanceSection()).getByText('55%')).toBeInTheDocument();
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.55');
+  await setOpacity(user, 'End');
+  expect(slider).toHaveAttribute('aria-valuenow', '100');
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('1');
+  await setOpacity(user, 'PageDown');
+  expect(slider).toHaveAttribute('aria-valuenow', '90');
+
+  first.unmount();
+  openApp();
+  await openSettings(user);
+  expect(screen.getByRole('slider', { name: '面板透明度' })).toHaveAttribute('aria-valuenow', '90');
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.9');
+});
+
+it('keeps reduced motion as an app switch that survives a restart', async () => {
+  const user = userSetup();
+  const first = openApp();
+  await openSettings(user);
+  const toggle = screen.getByRole('checkbox', { name: '减少动效' });
+  expect(toggle).not.toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('full');
+
+  await user.click(toggle);
+  expect(toggle).toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+
+  first.unmount();
+  openApp();
+  await openSettings(user);
+  expect(screen.getByRole('checkbox', { name: '减少动效' })).toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+});
+
+function stubColorScheme(matches: boolean) {
+  const listeners = new Set<() => void>();
+  const query = {
+    matches,
+    media: '(prefers-color-scheme: light)',
+    onchange: null,
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+  vi.spyOn(window, 'matchMedia').mockImplementation((media: string) =>
+    media.includes('prefers-color-scheme')
+      ? query
+      : ({ ...query, matches: false } as MediaQueryList),
+  );
+  return {
+    flip: (next: boolean) => {
+      (query as { matches: boolean }).matches = next;
+      for (const listener of listeners) listener();
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
+it('follows the operating system while the theme is 系统 and unsubscribes on an explicit theme', async () => {
+  const user = userSetup();
+  const system = stubColorScheme(false);
+  openApp();
+  await openSettings(user);
+
+  const systemRadio = screen.getByRole('radio', { name: '系统' });
+  expect(systemRadio).toBeChecked();
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
+  expect(system.listenerCount()).toBeGreaterThan(0);
+
+  system.flip(true);
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+  expect(document.documentElement.classList.contains('light')).toBe(true);
+
+  // Choosing an explicit theme stops following the OS.
+  await user.click(screen.getByRole('radio', { name: '深色' }));
+  await waitFor(() => expect(system.listenerCount()).toBe(0));
+  system.flip(false);
+  expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
+it('lets the app switch win over an operating system that asks for reduced motion', async () => {
+  const user = userSetup();
+  const query = {
+    matches: true,
+    media: '(prefers-reduced-motion: reduce)',
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+  vi.spyOn(window, 'matchMedia').mockImplementation((media: string) =>
+    media.includes('prefers-reduced-motion')
+      ? query
+      : ({ ...query, matches: false } as MediaQueryList),
+  );
+  openApp();
+  await openSettings(user);
+
+  const toggle = screen.getByRole('checkbox', { name: '减少动效' });
+  expect(toggle).not.toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('full');
+
+  await user.click(toggle);
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+  // The OS preference never overrides the app switch in either direction.
+  await user.click(toggle);
+  expect(document.documentElement.dataset.motion).toBe('full');
+});
+
+function installAnimations() {
+  let calls = 0;
+  const rect = (): DOMRect =>
+    ({
+      x: 10,
+      y: 10,
+      left: 10,
+      top: 10,
+      right: 210,
+      bottom: 50,
+      width: 200,
+      height: 40,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  // jsdom has no layout: only the elements the ball transition measures get a box, so
+  // component internals (CardSwap's card geometry) keep their zero-size behaviour.
+  const measured = '.orb-hit, .brand-orb, .nav-slot, .morph-ghost';
+  const originalRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
+  const original = originalRect?.value as (() => DOMRect) | undefined;
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    writable: true,
+    value: function (this: Element) {
+      return this.matches(measured) ? rect() : (original?.call(this) as DOMRect);
+    },
+  });
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    writable: true,
+    value: function () {
+      calls += 1;
+      return {
+        finished: Promise.resolve(),
+        cancel: () => {},
+        play: () => {},
+        pause: () => {},
+      } as unknown as Animation;
+    },
+  });
+  return {
+    count: () => calls,
+    restore: () => {
+      delete (Element.prototype as unknown as { animate?: unknown }).animate;
+      if (originalRect === undefined) {
+        delete (Element.prototype as unknown as { getBoundingClientRect?: unknown })
+          .getBoundingClientRect;
+      } else {
+        Object.defineProperty(Element.prototype, 'getBoundingClientRect', originalRect);
+      }
+    },
+  };
+}
+
+it('skips the ball transition under reduced motion and keeps the destination usable', async () => {
+  const user = userSetup();
+  const animations = installAnimations();
+  try {
+    // `openApp` opens the collections page through the ball, so the transition has run.
+    openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    await waitFor(() => expect(animations.count()).toBeGreaterThan(0));
+
+    await openSettings(user);
+    await user.click(screen.getByRole('checkbox', { name: '减少动效' }));
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    const travelled = animations.count();
+
+    // Returning and entering again under the app switch: not one animation.
+    await user.click(screen.getByRole('button', { name: '回到启动球' }));
+    await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-front] [role="group"]')).toHaveAttribute(
+        'aria-label',
+        '收藏夹页',
+      ),
+    );
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() =>
+      expect(document.querySelector('[data-front] [role="group"]')).toHaveAttribute(
+        'aria-label',
+        '筛选页',
+      ),
+    );
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '筛选页' })).toBeInTheDocument();
+    expect(animations.count()).toBe(travelled);
+    // The page is immediately usable: its own navigation and controls work.
+    await user.click(screen.getByRole('button', { name: '回收站' }));
+    expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
+  } finally {
+    animations.restore();
+  }
+});
+
+it('keeps the entry ball, page previews and navigation on the selected theme', async () => {
+  const user = userSetup();
+  openApp();
+  await openSettings(user);
+  await user.click(screen.getByRole('radio', { name: '浅色' }));
+
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+  expect(document.documentElement.classList.contains('light')).toBe(true);
+  // The navigation and the picker follow the same palette as the workspace.
+  expect(document.documentElement.dataset.theme).toBe('light');
+
+  await user.click(screen.getByRole('button', { name: '回到启动球' }));
+  await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+  const deck = document.querySelector<HTMLElement>('.card-swap');
+  expect(deck?.style.getPropertyValue('--swap-tile')).toContain('#ffffff');
+
+  await user.keyboard('{Escape}');
+  await user.click(await screen.findByRole('button', { name: '打开页面切换器' }));
+  await screen.findByRole('dialog', { name: '选择页面' });
 });

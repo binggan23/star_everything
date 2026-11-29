@@ -7,6 +7,8 @@ export type ConfirmDialogProps = {
   description?: string;
   closeOnConfirm?: boolean;
   confirmLabel: string;
+  /** App-controlled motion preference; skips the entrance animation when reduced. */
+  reducedMotion?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -21,6 +23,7 @@ export function ConfirmDialog({
   description,
   closeOnConfirm = false,
   confirmLabel,
+  reducedMotion = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -44,6 +47,7 @@ export function ConfirmDialog({
     <dialog
       ref={dialogRef}
       className="confirm-dialog"
+      data-reduced-motion={reducedMotion ? 'true' : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {

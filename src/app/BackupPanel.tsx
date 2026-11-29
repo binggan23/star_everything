@@ -26,9 +26,12 @@ const importErrors = {
 export function BackupPanel({
   onExport,
   onImport,
+  reducedMotion,
 }: {
   onExport: () => Promise<string>;
   onImport: (backup: BackupData, mode: ImportMode) => Promise<void>;
+  /** App-controlled motion preference, forwarded to the replace confirmation. */
+  reducedMotion?: boolean;
 }) {
   const fileId = useId();
   const feedbackId = useId();
@@ -118,6 +121,7 @@ export function BackupPanel({
           description="本机的收藏条目、标签、收藏夹、设置和回收站将被此备份覆盖，无法撤销。"
           closeOnConfirm
           confirmLabel="确认替换"
+          reducedMotion={reducedMotion}
           onCancel={() => setPendingReplace(null)}
           onConfirm={() => {
             setPendingReplace(null);
