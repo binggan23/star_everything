@@ -806,6 +806,11 @@ dialog {
 dialog[open] {
   animation: pop 0.18s ease-out;
 }
+/* The app switch is the authority for decorative motion; the OS query is not. */
+dialog[open][data-reduced-motion='true'],
+html[data-motion='reduced'] dialog[open] {
+  animation: none;
+}
 @keyframes pop {
   from {
     opacity: 0;

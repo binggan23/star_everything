@@ -815,6 +815,7 @@ export function App({
           onRename={renameFolder}
           onMove={moveFolder}
           onDelete={deleteFolder}
+          reducedMotion={reduced}
         />
       )}
     </div>
@@ -886,6 +887,7 @@ export function App({
         }}
       >
         <BackupPanel
+          reducedMotion={reduced}
           onExport={repository.exportBackup}
           onImport={async (backup, mode) => {
             await repository.importBackup(backup, mode);
@@ -914,6 +916,7 @@ export function App({
       </SettingsPage>
     ) : page === 'trash' ? (
       <TrashPanel
+        reducedMotion={reduced}
         items={trashItems}
         onRestore={(id) => void restoreTrashItem(id)}
         onPurge={(id) => void purgeTrashItem(id)}
