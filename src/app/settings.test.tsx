@@ -42,6 +42,9 @@ async function openSettings(user: User) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // Appearance preferences are machine-local; each test starts from the defaults.
+  window.localStorage.clear();
+  delete document.documentElement.dataset.motion;
   for (const view of views.splice(0)) view.unmount();
   const openDatabases = databases.splice(0);
   for (const database of openDatabases) database.close();
@@ -376,4 +379,143 @@ it('rejects malformed JSON, future versions, and checksum failures without offer
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   }
   expect(await (await download(user, captured)).text()).toBe(await original.text());
+});
+
+async function setOpacity(user: User, key: string, times = 1) {
+  const slider = screen.getByRole('slider', { name: '面板透明度' });
+  slider.focus();
+  for (let i = 0; i < times; i++) await user.keyboard(`{${key}}`);
+  return slider;
+}
+
+const appearanceSection = () =>
+  screen.getByRole('region', { name: '外观' }) ??
+  screen.getByRole('heading', { name: '外观' }).closest('section')!;
+
+it('applies the panel opacity live, clamped to 55–100, and persists it across remount', async () => {
+  const user = userSetup();
+  const first = openApp();
+  await openSettings(user);
+
+  const slider = await setOpacity(user, 'ArrowLeft');
+  expect(slider).toHaveAttribute('aria-valuemin', '55');
+  expect(slider).toHaveAttribute('aria-valuemax', '100');
+  expect(slider).toHaveAttribute('aria-valuenow', '90');
+  expect(within(appearanceSection()).getByText('90%')).toBeInTheDocument();
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.9');
+
+  // Home/End bottom out at the documented range, never at the control's number range.
+  await setOpacity(user, 'Home');
+  expect(slider).toHaveAttribute('aria-valuenow', '55');
+  expect(within(appearanceSection()).getByText('55%')).toBeInTheDocument();
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.55');
+  await setOpacity(user, 'End');
+  expect(slider).toHaveAttribute('aria-valuenow', '100');
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('1');
+  await setOpacity(user, 'PageDown');
+  expect(slider).toHaveAttribute('aria-valuenow', '90');
+
+  first.unmount();
+  openApp();
+  await openSettings(user);
+  expect(screen.getByRole('slider', { name: '面板透明度' })).toHaveAttribute('aria-valuenow', '90');
+  expect(document.documentElement.style.getPropertyValue('--surface-alpha')).toBe('0.9');
+});
+
+it('keeps reduced motion as an app switch that survives a restart', async () => {
+  const user = userSetup();
+  const first = openApp();
+  await openSettings(user);
+  const toggle = screen.getByRole('checkbox', { name: '减少动效' });
+  expect(toggle).not.toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('full');
+
+  await user.click(toggle);
+  expect(toggle).toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+
+  first.unmount();
+  openApp();
+  await openSettings(user);
+  expect(screen.getByRole('checkbox', { name: '减少动效' })).toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+});
+
+function stubColorScheme(matches: boolean) {
+  const listeners = new Set<() => void>();
+  const query = {
+    matches,
+    media: '(prefers-color-scheme: light)',
+    onchange: null,
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+  vi.spyOn(window, 'matchMedia').mockImplementation((media: string) =>
+    media.includes('prefers-color-scheme')
+      ? query
+      : ({ ...query, matches: false } as MediaQueryList),
+  );
+  return {
+    flip: (next: boolean) => {
+      (query as { matches: boolean }).matches = next;
+      for (const listener of listeners) listener();
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
+it('follows the operating system while the theme is 系统 and unsubscribes on an explicit theme', async () => {
+  const user = userSetup();
+  const system = stubColorScheme(false);
+  openApp();
+  await openSettings(user);
+
+  const systemRadio = screen.getByRole('radio', { name: '系统' });
+  expect(systemRadio).toBeChecked();
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
+  expect(system.listenerCount()).toBeGreaterThan(0);
+
+  system.flip(true);
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+  expect(document.documentElement.classList.contains('light')).toBe(true);
+
+  // Choosing an explicit theme stops following the OS.
+  await user.click(screen.getByRole('radio', { name: '深色' }));
+  await waitFor(() => expect(system.listenerCount()).toBe(0));
+  system.flip(false);
+  expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
+it('lets the app switch win over an operating system that asks for reduced motion', async () => {
+  const user = userSetup();
+  const query = {
+    matches: true,
+    media: '(prefers-reduced-motion: reduce)',
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+  vi.spyOn(window, 'matchMedia').mockImplementation((media: string) =>
+    media.includes('prefers-reduced-motion')
+      ? query
+      : ({ ...query, matches: false } as MediaQueryList),
+  );
+  openApp();
+  await openSettings(user);
+
+  const toggle = screen.getByRole('checkbox', { name: '减少动效' });
+  expect(toggle).not.toBeChecked();
+  expect(document.documentElement.dataset.motion).toBe('full');
+
+  await user.click(toggle);
+  expect(document.documentElement.dataset.motion).toBe('reduced');
+  // The OS preference never overrides the app switch in either direction.
+  await user.click(toggle);
+  expect(document.documentElement.dataset.motion).toBe('full');
 });

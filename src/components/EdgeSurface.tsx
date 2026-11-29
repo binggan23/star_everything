@@ -10,6 +10,8 @@ export type EdgeSurfaceProps = {
   className?: string;
   children?: ReactNode;
   as?: ElementType;
+  /** App-controlled motion preference; when defined it wins over the OS query. */
+  reducedMotion?: boolean;
 } & HTMLAttributes<HTMLElement>;
 
 /**
@@ -23,6 +25,7 @@ export function EdgeSurface({
   className = '',
   children,
   as = 'div',
+  reducedMotion,
   ...rest
 }: EdgeSurfaceProps) {
   const hostRef = useRef<HTMLElement | null>(null);
@@ -75,6 +78,7 @@ export function EdgeSurface({
           textColor="transparent"
           lineColor={light ? '#8b7bc4' : '#c4b5fd'}
           baseColor={light ? '#ece7fb' : '#2a2140'}
+          reducedMotion={reducedMotion}
         >
           {''}
         </SpecularButton>

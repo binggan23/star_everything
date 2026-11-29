@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 import type { Settings } from '../domain/settings';
 
@@ -56,14 +56,31 @@ export function applySurfaceOpacity(appearance: Appearance): void {
   );
 }
 
+/**
+ * Applies the presentational preferences to `<html>`: the opacity drives `--surface`, and
+ * `data-motion` lets CSS opt out of decorative transitions from the app switch instead of
+ * the OS query.
+ */
+export function applyAppearance(appearance: Appearance): void {
+  applySurfaceOpacity(appearance);
+  document.documentElement.dataset.motion = appearance.reducedMotion ? 'reduced' : 'full';
+}
+
+// Apply the stored opacity before the first paint so a restart does not flash the
+// default panel opacity for a frame.
+if (typeof document !== 'undefined') {
+  applyAppearance(readAppearance(browserStorage()));
+}
+
 export function useAppearance(): {
   appearance: Appearance;
   setAppearance: (next: Appearance) => void;
 } {
   const [appearance, setStored] = useState<Appearance>(() => readAppearance(browserStorage()));
 
-  useEffect(() => {
-    applySurfaceOpacity(appearance);
+  // A layout effect applies before the browser paints the new value.
+  useLayoutEffect(() => {
+    applyAppearance(appearance);
   }, [appearance]);
 
   const setAppearance = useCallback((next: Appearance) => {
@@ -83,8 +100,9 @@ export function useAppearance(): {
 }
 
 /**
- * Keeps `<html class="light">` in sync with the saved theme. `system` follows the OS
- * while the app runs; the ported design system keys off the `.light` class.
+ * Keeps `<html class="light">` and `data-theme` in sync with the saved theme. `system`
+ * follows the OS while the app runs; the ported design system keys off the `.light`
+ * class, tests read the resolved palette from `data-theme`.
  */
 export function useLightThemeClass(theme: Settings['theme']): boolean {
   const [light, setLight] = useState(() => document.documentElement.classList.contains('light'));
@@ -97,6 +115,7 @@ export function useLightThemeClass(theme: Settings['theme']): boolean {
     const apply = () => {
       const next = theme === 'light' || (theme === 'system' && (query?.matches ?? false));
       document.documentElement.classList.toggle('light', next);
+      document.documentElement.dataset.theme = next ? 'light' : 'dark';
       setLight(next);
     };
     apply();

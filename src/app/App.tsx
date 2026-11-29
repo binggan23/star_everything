@@ -17,6 +17,7 @@ import { formatContentLabels } from '../domain/labels';
 import type { MetadataRecognizer } from '../domain/metadata';
 import type { Settings } from '../domain/settings';
 import { Button } from '../components/Button';
+import { EdgeSurface } from '../components/EdgeSurface';
 import { Orb } from '../components/Orb';
 import { PagePreview } from '../components/PagePreview';
 import { TrashIcon } from '../components/icons';
@@ -33,7 +34,7 @@ import { FolderTree } from './FolderTree';
 import { PAGE_DEFS } from './navigation';
 import type { PageId } from './navigation';
 import { PlatformLabelManager } from './PlatformLabelManager';
-import { SettingsPanel } from './SettingsPanel';
+import { SettingsPage } from './pages/SettingsPage';
 import { TrashPanel } from './TrashPanel';
 
 /** React Bits GradientWaves — the "Dusk" preset from the finalized prototype. */
@@ -116,7 +117,7 @@ export function App({
   const searchId = useId();
   const labelManagerId = useId();
   const contentLabelManagerId = useId();
-  const { appearance } = useAppearance();
+  const { appearance, setAppearance } = useAppearance();
   const reduced = appearance.reducedMotion;
 
   const [status, setStatus] = useState<Status>('loading');
@@ -159,13 +160,6 @@ export function App({
 
   const theme = settings?.theme ?? 'system';
   const light = useLightThemeClass(theme);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    return () => {
-      delete document.documentElement.dataset.theme;
-    };
-  }, [theme]);
 
   // ---- data ----
   useEffect(() => {
@@ -877,15 +871,20 @@ export function App({
         无法读取本地数据，请重新打开应用。
       </p>
     ) : page === 'settings' ? (
-      <>
-        <SettingsPanel
-          key={replaceCount}
-          settings={settings}
-          onSave={async (next) => {
-            await repository.saveSettings(next);
-            setSettings(next);
-          }}
-        />
+      <SettingsPage
+        settings={settings}
+        appearance={appearance}
+        revision={replaceCount}
+        onAppearanceChange={setAppearance}
+        onThemeChange={(next) => {
+          setSettings((current) => (current === null ? current : { ...current, theme: next }));
+          void repository.saveSettings({ ...settings, theme: next });
+        }}
+        onSave={async (next) => {
+          await repository.saveSettings(next);
+          setSettings(next);
+        }}
+      >
         <BackupPanel
           onExport={repository.exportBackup}
           onImport={async (backup, mode) => {
@@ -900,9 +899,9 @@ export function App({
             reload();
           }}
         />
-        <section className="settings-section">
+        <EdgeSurface as="section" className="setting-section" reducedMotion={reduced}>
           <h2>管理</h2>
-          <div className="settings-options">
+          <div className="setting-line settings-options">
             {labelManagerToggle}
             {contentLabelManagerToggle}
             <button type="button" className="secondary" onClick={() => setPage('trash')}>
@@ -911,8 +910,8 @@ export function App({
           </div>
           {labelManager}
           {contentLabelManager}
-        </section>
-      </>
+        </EdgeSurface>
+      </SettingsPage>
     ) : page === 'trash' ? (
       <TrashPanel
         items={trashItems}
