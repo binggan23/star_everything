@@ -31,6 +31,17 @@ function openApp(options: OpenTestRepositoryOptions = {}) {
 const userSetup = () => userEvent.setup();
 type User = ReturnType<typeof userSetup>;
 
+/** A row of the entry table, addressed by any of its values. */
+const entryRow = (name: string) => screen.findByRole('row', { name: new RegExp(name) });
+
+/** Opens an entry's row detail, where the edit and trash actions now live. */
+async function openRowDetail(user: User, name: string) {
+  const row = await entryRow(name);
+  row.focus();
+  await user.keyboard('{Enter}');
+  return screen.findByRole('region', { name: '收藏详情' });
+}
+
 async function openFolders(user: User) {
   await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 }
@@ -68,7 +79,7 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
   expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
-  expect(await screen.findByText('手动收藏的作者')).toBeInTheDocument();
+  expect(await entryRow('手动收藏的作者')).toBeInTheDocument();
 });
 
 function captureDownload() {
@@ -113,10 +124,12 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
   await user.type(screen.getByLabelText('作者'), '留存作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
-  await screen.findByText('留存作者');
+  await entryRow('留存作者');
   await user.type(screen.getByLabelText('作者'), '已删除作者');
   await user.click(screen.getByRole('button', { name: '保存条目' }));
-  await user.click(await screen.findByRole('button', { name: '删除 已删除作者' }));
+  await entryRow('已删除作者');
+  const toDelete = await openRowDetail(user, '已删除作者');
+  await user.click(within(toDelete).getByRole('button', { name: '移入回收站' }));
   await waitFor(() => expect(screen.queryByText('已删除作者')).not.toBeInTheDocument());
   await openSettings(user);
   await user.click(screen.getByRole('radio', { name: '深色' }));
@@ -170,7 +183,7 @@ async function addAuthor(user: User, author: string, url?: string, label?: strin
   if (label !== undefined) await user.type(screen.getByLabelText('内容标签'), label);
   await user.type(screen.getByLabelText('作者'), author);
   await user.click(screen.getByRole('button', { name: '保存条目' }));
-  await screen.findByText(author);
+  await entryRow(author);
 }
 
 async function download(user: User, captured: ReturnType<typeof captureDownload>) {
@@ -204,12 +217,12 @@ it('merges a repeated backup by stable ID and keeps independently saved entries 
     await screen.findByText('备份已合并。');
     await user.click(screen.getByRole('button', { name: '筛选页' }));
     const author = edited ? '本地修改' : '来自备份';
-    expect(await screen.findByText(author)).toBeInTheDocument();
-    expect(screen.getAllByText(url)).toHaveLength(2);
-    expect(screen.getByText('本地保存')).toBeInTheDocument();
-    const entryList = screen.getByRole('list', { name: '收藏条目' });
-    expect(within(entryList).getByText('#note')).toBeInTheDocument();
-    expect(within(entryList).getByText('#Note')).toBeInTheDocument();
+    expect(await entryRow(author)).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: '收藏条目' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3); // header + both entries
+    expect(within(table).getByText('本地保存')).toBeInTheDocument();
+    expect(within(table).getByText('#note')).toBeInTheDocument();
+    expect(within(table).getByText('#Note')).toBeInTheDocument();
     expect(screen.getAllByRole('checkbox', { name: '#note' })).toHaveLength(1);
     expect(screen.getAllByRole('checkbox', { name: '#Note' })).toHaveLength(1);
     const contentToggle = screen.getByRole('button', { name: '管理内容标签' });
@@ -219,8 +232,8 @@ it('merges a repeated backup by stable ID and keeps independently saved entries 
     expect(within(contentManager).getAllByText('#note')).toHaveLength(1);
     // #Note and #note are separate records, one for each stable ID.
     if (!edited) {
-      const imported = screen.getByText('来自备份').closest('li')!;
-      await user.click(within(imported).getByRole('button', { name: '编辑' }));
+      const detail = await openRowDetail(user, '来自备份');
+      await user.click(within(detail).getByRole('button', { name: '编辑' }));
       await user.clear(screen.getByLabelText('作者'));
       await user.type(screen.getByLabelText('作者'), '本地修改');
       await user.click(screen.getByRole('button', { name: '保存修改' }));
@@ -281,7 +294,8 @@ it('replaces the entire local state only after confirmation and restores a delet
   await createFolder(user, 'Home', '本地收藏夹');
   await addAuthor(user, '本地作者');
   await addAuthor(user, '本地回收站作者');
-  await user.click(screen.getByRole('button', { name: '删除 本地回收站作者' }));
+  const toDiscard = await openRowDetail(user, '本地回收站作者');
+  await user.click(within(toDiscard).getByRole('button', { name: '移入回收站' }));
   await waitFor(() => expect(screen.queryByText('本地回收站作者')).not.toBeInTheDocument());
   const before = await download(user, captured);
   await user.upload(screen.getByLabelText('备份文件'), file);
@@ -305,15 +319,17 @@ it('replaces the entire local state only after confirmation and restores a delet
   target.unmount();
   target.close();
   openApp({ databasePath: target.databasePath, directory: target.directory, now: clock });
-  expect(await screen.findByText('备份中的作者')).toBeInTheDocument();
-  expect(screen.queryByText('本地作者')).not.toBeInTheDocument();
+  expect(await entryRow('备份中的作者')).toBeInTheDocument();
+  expect(screen.queryByRole('row', { name: /本地作者/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '回收站' }));
   expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '恢复 原收藏夹' }));
   await openFolders(user);
   await user.click(await screen.findByRole('button', { name: '原子收藏夹' }));
-  const entry = (await screen.findByText('回收站里的作者')).closest('li')!;
-  expect(within(entry).getByText('Home · Home / 原收藏夹 / 原子收藏夹')).toBeInTheDocument();
+  const entry = await entryRow('回收站里的作者');
+  // The table shows collection names; the full path stays on the tag as its title.
+  expect(within(entry).getByTitle('Home')).toBeInTheDocument();
+  expect(within(entry).getByTitle('Home / 原收藏夹 / 原子收藏夹')).toBeInTheDocument();
   expect(within(entry).getByText('#可恢复')).toBeInTheDocument();
   expect(within(entry).getByText('小红书')).toBeInTheDocument();
 });

@@ -13,7 +13,11 @@ import type {
   SaveResult,
   TrashItem,
 } from '../../src/data/collectionRepository';
-import { collectFolderSubtree } from '../../src/domain/collection';
+import {
+  collectFolderSubtree,
+  HOME_FOLDER_ID,
+  HOME_FOLDER_NAME,
+} from '../../src/domain/collection';
 import type { Settings } from '../../src/domain/settings';
 
 /**
@@ -26,7 +30,7 @@ import type { Settings } from '../../src/domain/settings';
  */
 
 const FOLDERS = [
-  'Home',
+  HOME_FOLDER_NAME,
   'Home / 灵感',
   'Home / 灵感 / 产品设计',
   'Home / 灵感 / 视觉研究',
@@ -39,7 +43,12 @@ const FOLDERS = [
 export const PLATFORM_NAMES = ['网页', 'Bilibili', '小红书', '抖音'] as const;
 export const CONTENT_LABEL_NAMES = ['设计', '排版', '产品', '色彩', '生活', '方法'] as const;
 
-const folderId = (index: number): string => `folder-${index}`;
+/**
+ * The root collection must carry the app's seeded id — `HOME_FOLDER_ID` is `'home'`, not a
+ * generated id — otherwise the initial selection points at a folder that does not exist
+ * and every page body renders empty. All other folders keep their stable `folder-N` ids.
+ */
+const folderId = (index: number): string => (index === 0 ? HOME_FOLDER_ID : `folder-${index}`);
 
 const folders: Folder[] = FOLDERS.map((path, index) => {
   const parts = path.split(' / ');
