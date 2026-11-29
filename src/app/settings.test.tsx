@@ -291,9 +291,14 @@ it('replaces the entire local state only after confirmation and restores a delet
   await addAuthor(user, '回收站里的作者', undefined, '#可恢复');
   await openFolders(user);
   await user.click(screen.getByRole('button', { name: '原收藏夹' }));
-  await user.click(await screen.findByRole('button', { name: '删除收藏夹' }));
+  await user.click(await screen.findByRole('button', { name: '原收藏夹 操作' }));
+  await user.click(
+    within(await screen.findByRole('dialog', { name: '原收藏夹' })).getByRole('button', {
+      name: '删除',
+    }),
+  );
   const deletion = screen.getByRole('dialog');
-  await user.click(within(deletion).getByRole('radio', { name: /移到回收站/ }));
+  await user.click(within(deletion).getByRole('radio', { name: '连同收藏夹移入回收站' }));
   await user.click(within(deletion).getByRole('button', { name: '删除' }));
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: '原收藏夹' })).not.toBeInTheDocument(),
