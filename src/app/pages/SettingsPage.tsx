@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { themes } from '../../domain/settings';
 import type { Settings } from '../../domain/settings';
 import { Check } from '../../components/Check';
+import { Button } from '../../components/Button';
 import { EdgeSurface } from '../../components/EdgeSurface';
 import { useLightTheme } from '../../components/useLightTheme';
 import WakeSlider from '../../components/rb/WakeSlider';
@@ -26,13 +27,15 @@ export type SettingsPageProps = {
   /** Bumped when a replace-import resets settings, so the draft follows. */
   revision?: number;
   onSave: (settings: Settings) => Promise<void>;
+  onOpenTrash: () => void;
+  trashCount: number;
   /** Recognition, labels, data and trash groups (#26 restyles them). */
   children?: ReactNode;
 };
 
 /**
- * Settings, grouped for scanning. This ticket owns the appearance group; the other
- * groups keep their V1 controls and behaviour until #26 replaces their styling.
+ * Settings, grouped for scanning. The appearance group is shared with #20; the
+ * recognition preference and task groups retain their V1 production behaviour.
  */
 function RecognitionSection({
   settings,
@@ -72,23 +75,25 @@ function RecognitionSection({
       <h2 id={headingId}>识别</h2>
       <form className="settings-form" aria-label="识别设置" onSubmit={handleSave}>
         <div className="setting-line">
-          <label className="settings-choice">
-            <input
-              type="checkbox"
-              name="recognizeMetadata"
-              checked={recognizeMetadata}
-              disabled={saving}
-              onChange={(event) => {
-                setRecognizeMetadata(event.target.checked);
-                setFeedback(null);
-              }}
-            />
-            启用元数据识别
-          </label>
+          <Check
+            className="setting-check"
+            ariaLabel="启用元数据识别"
+            label="启用元数据识别"
+            checked={recognizeMetadata}
+            disabled={saving}
+            onChange={(next) => {
+              setRecognizeMetadata(next);
+              setFeedback(null);
+            }}
+            boxSize={22}
+            boxRadius={9}
+            strike="none"
+            reducedMotion={reducedMotion}
+          />
           <div className="settings-options">
-            <button type="submit" className="primary" disabled={saving}>
+            <Button type="submit" tone="primary" className="primary" disabled={saving}>
               保存偏好
-            </button>
+            </Button>
             {feedback === 'saved' && <span role="status">偏好已保存。</span>}
             {feedback === 'error' && (
               <span role="alert" className="form-error">
@@ -109,6 +114,8 @@ export function SettingsPage({
   onAppearanceChange,
   onThemeChange,
   onSave,
+  onOpenTrash,
+  trashCount,
   children,
 }: SettingsPageProps) {
   const appearanceId = useId();
@@ -190,6 +197,21 @@ export function SettingsPage({
       />
 
       {children}
+
+      <EdgeSurface
+        as="section"
+        className="setting-section"
+        aria-labelledby="trash-heading"
+        reducedMotion={reduced}
+      >
+        <h2 id="trash-heading">回收站</h2>
+        <div className="setting-line">
+          <span>{`保留 30 天 · 当前 ${trashCount} 项`}</span>
+          <Button type="button" className="secondary" onClick={onOpenTrash}>
+            打开回收站
+          </Button>
+        </div>
+      </EdgeSurface>
     </div>
   );
 }

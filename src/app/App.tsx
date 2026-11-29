@@ -644,15 +644,16 @@ export function App({
       : '没有符合条件的条目。';
 
   const labelManagerToggle = (
-    <button
+    <Button
       type="button"
       className="secondary label-manager-toggle"
       aria-expanded={managingLabels}
       aria-controls={labelManagerId}
       onClick={() => setManagingLabels((current) => !current)}
+      reducedMotion={reduced}
     >
       管理平台标签
-    </button>
+    </Button>
   );
   const labelManager = managingLabels && (
     <div id={labelManagerId}>
@@ -665,15 +666,16 @@ export function App({
     </div>
   );
   const contentLabelManagerToggle = (
-    <button
+    <Button
       type="button"
       className="secondary label-manager-toggle"
       aria-expanded={managingContentLabels}
       aria-controls={contentLabelManagerId}
       onClick={() => setManagingContentLabels((current) => !current)}
+      reducedMotion={reduced}
     >
       管理内容标签
-    </button>
+    </Button>
   );
   const contentLabelManager = managingContentLabels && (
     <div id={contentLabelManagerId}>
@@ -903,6 +905,23 @@ export function App({
       </>
     );
 
+  const settingsLabelSection = (
+    <EdgeSurface
+      as="section"
+      className="setting-section"
+      aria-labelledby="settings-labels-heading"
+      reducedMotion={reduced}
+    >
+      <h2 id="settings-labels-heading">标签</h2>
+      <div className="setting-line settings-options">
+        {labelManagerToggle}
+        {contentLabelManagerToggle}
+      </div>
+      {labelManager}
+      {contentLabelManager}
+    </EdgeSurface>
+  );
+
   const pageBody =
     status === 'loading' ? (
       <p className="status" role="status">
@@ -933,7 +952,10 @@ export function App({
           await repository.saveSettings(next);
           setSettings(next);
         }}
+        onOpenTrash={() => setPage('trash')}
+        trashCount={trashItems.length}
       >
+        {settingsLabelSection}
         <BackupPanel
           reducedMotion={reduced}
           onExport={repository.exportBackup}
@@ -949,18 +971,6 @@ export function App({
             reload();
           }}
         />
-        <EdgeSurface as="section" className="setting-section" reducedMotion={reduced}>
-          <h2>管理</h2>
-          <div className="setting-line settings-options">
-            {labelManagerToggle}
-            {contentLabelManagerToggle}
-            <button type="button" className="secondary" onClick={() => setPage('trash')}>
-              管理回收站
-            </button>
-          </div>
-          {labelManager}
-          {contentLabelManager}
-        </EdgeSurface>
       </SettingsPage>
     ) : page === 'trash' ? (
       <TrashPanel

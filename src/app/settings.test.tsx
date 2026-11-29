@@ -357,6 +357,38 @@ it('replaces the entire local state only after confirmation and restores a delet
   expect(within(entry).getByText('小红书')).toBeInTheDocument();
 });
 
+it('groups recognition, labels, backup and trash controls in settings', async () => {
+  const user = userSetup();
+  openApp();
+  await openSettings(user);
+
+  for (const name of ['外观', '识别', '标签', '数据', '回收站']) {
+    expect(screen.getByRole('region', { name })).toBeInTheDocument();
+  }
+  expect(
+    within(screen.getByRole('region', { name: '标签' })).getByRole('button', {
+      name: '管理平台标签',
+    }),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: '标签' })).getByRole('button', {
+      name: '管理内容标签',
+    }),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: '数据' })).getByRole('button', {
+      name: '导出 JSON 备份',
+    }),
+  ).toBeInTheDocument();
+
+  await user.click(
+    within(screen.getByRole('region', { name: '回收站' })).getByRole('button', {
+      name: '打开回收站',
+    }),
+  );
+  expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
+});
+
 it('opens platform label management and trash cleanup from settings', async () => {
   const user = userSetup();
   const database = openTestRepository();
@@ -379,7 +411,7 @@ it('opens platform label management and trash cleanup from settings', async () =
   await user.type(screen.getByLabelText('新平台标签'), '新平台');
   await user.click(screen.getByRole('button', { name: '添加平台标签' }));
   expect(await screen.findByRole('button', { name: '重命名 新平台' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '管理回收站' }));
+  await user.click(screen.getByRole('button', { name: '打开回收站' }));
   await screen.findByRole('heading', { name: '回收站' });
   expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '立即清空回收站' }));
