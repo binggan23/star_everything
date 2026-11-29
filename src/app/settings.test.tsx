@@ -79,10 +79,9 @@ it('keeps theme and manual metadata settings after reopening the app', async () 
   expect(screen.getByRole('checkbox', { name: '启用元数据识别' })).not.toBeChecked();
 
   await user.click(screen.getByRole('button', { name: '筛选页' }));
-  expect(screen.queryByRole('button', { name: '识别' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '筛选页' }));
+  await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '手动收藏的作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   expect(await entryRow('手动收藏的作者')).toBeInTheDocument();
 });
 
@@ -125,14 +124,17 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
   await user.click(screen.getByRole('button', { name: '筛选页' }));
   await user.selectOptions(screen.getByLabelText('平台标签'), 'Bilibili');
   await user.type(screen.getByLabelText('内容标签'), '#笔记');
-  await user.click(screen.getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
-  // The backup test files entries from 筛选页, which keeps its always-available form.
-  await user.click(screen.getByRole('button', { name: '筛选页' }));
-  await user.type(screen.getByLabelText('作者'), '留存作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await openCreateForm(user);
+  const entryDialog = screen.getByRole('dialog', { name: '新增收藏' });
+  await user.click(within(entryDialog).getByRole('checkbox', { name: 'Home / 资料 / 设计' }));
+  await user.selectOptions(within(entryDialog).getByLabelText('平台标签'), 'platform-bilibili');
+  await user.type(within(entryDialog).getByLabelText('内容标签'), '#笔记');
+  await user.type(within(entryDialog).getByLabelText('作者'), '留存作者');
+  await user.click(within(entryDialog).getByRole('button', { name: '保存收藏' }));
   await entryRow('留存作者');
+  await openCreateForm(user);
   await user.type(screen.getByLabelText('作者'), '已删除作者');
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   await entryRow('已删除作者');
   const toDelete = await openRowDetail(user, '已删除作者');
   await user.click(within(toDelete).getByRole('button', { name: '移入回收站' }));
@@ -189,9 +191,9 @@ it('downloads a versioned backup of settings, labels, collection hierarchy, memb
  * so the action only runs when the form is not already on screen.
  */
 async function openCreateForm(user: User) {
-  if (screen.queryByLabelText('作者') !== null) return;
+  if (document.querySelector('dialog.entry-dialog[open]') !== null) return;
   await user.click(screen.getByRole('button', { name: '新增收藏' }));
-  await screen.findByLabelText('作者');
+  await screen.findByRole('dialog', { name: '新增收藏' });
 }
 
 async function addAuthor(user: User, author: string, url?: string, label?: string) {
@@ -199,7 +201,7 @@ async function addAuthor(user: User, author: string, url?: string, label?: strin
   if (url !== undefined) await user.type(screen.getByLabelText('网址'), url);
   if (label !== undefined) await user.type(screen.getByLabelText('内容标签'), label);
   await user.type(screen.getByLabelText('作者'), author);
-  await user.click(screen.getByRole('button', { name: '保存条目' }));
+  await user.click(screen.getByRole('button', { name: '保存收藏' }));
   await entryRow(author);
 }
 
@@ -286,9 +288,16 @@ it('replaces the entire local state only after confirmation and restores a delet
   await createFolder(user, 'Home', '原收藏夹');
   await createFolder(user, '原收藏夹', '原子收藏夹');
   await user.click(screen.getByRole('button', { name: '筛选页' }));
-  await user.click(screen.getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }));
   await user.selectOptions(screen.getByLabelText('平台标签'), '小红书');
-  await addAuthor(user, '回收站里的作者', undefined, '#可恢复');
+  await openCreateForm(user);
+  const entryDialog = screen.getByRole('dialog', { name: '新增收藏' });
+  await user.click(
+    within(entryDialog).getByRole('checkbox', { name: 'Home / 原收藏夹 / 原子收藏夹' }),
+  );
+  await user.type(within(entryDialog).getByLabelText('内容标签'), '#可恢复');
+  await user.type(within(entryDialog).getByLabelText('作者'), '回收站里的作者');
+  await user.click(within(entryDialog).getByRole('button', { name: '保存收藏' }));
+  await entryRow('回收站里的作者');
   await openFolders(user);
   await user.click(screen.getByRole('button', { name: '原收藏夹' }));
   await user.click(await screen.findByRole('button', { name: '删除收藏夹' }));

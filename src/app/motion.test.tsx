@@ -95,7 +95,7 @@ describe('panels take the switch from the app, not the OS', () => {
     // Backup replacement confirmation, reached from the settings page. Home cannot be
     // deleted, so a sub-collection is created first.
     await user.click(screen.getByRole('button', { name: 'Home' }));
-    await user.click(await screen.findByRole('button', { name: '新建子收藏夹' }));
+    await user.click(await screen.findByRole('button', { name: '新增收藏夹' }));
     await user.type(screen.getByLabelText('名称'), '待删除');
     await user.click(screen.getByRole('button', { name: '创建' }));
     await user.click(await screen.findByRole('button', { name: '待删除' }));
