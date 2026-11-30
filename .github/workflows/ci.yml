@@ -120,7 +120,10 @@ jobs:
         run: npm run audit:production
 
       - name: Test
-        run: npm test
+        # The Windows runner is slower and noisier than Linux: two long user-event tests
+        # have timed out here while passing on the same commit elsewhere. Give this runner
+        # more headroom instead of weakening the assertions or the shared default.
+        run: npm test -- --testTimeout=60000
 
       - name: Build frontend
         run: npm run build

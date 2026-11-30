@@ -34,6 +34,8 @@ Neither smoke drives the UI: the WebGL glow, keyboard reachability and every vis
 
 ## CI
 
+The Windows runner gets `--testTimeout=60000` because its slower, noisier machine has timed out two long user-event tests that pass on the same commit elsewhere; the Linux step keeps the shared 15s default.
+
 `.github/workflows/ci.yml` runs frontend tests/build/format, full and production dependency audits, Rust tests/formatting, Linux packaging plus the installed `.deb` smoke, Windows packaging plus the installed `.exe` smoke, and the full mutation job. Push the integration branch or open a pull request to execute it; local results do not replace the Windows runner.
 
 ## Shell scripts
