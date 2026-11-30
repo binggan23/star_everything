@@ -41,6 +41,7 @@ export function TrashPage({
       label: '类型',
       accessor: (item) => item.kind,
       render: (item) => (item.kind === 'collection' ? '收藏夹删除组' : '收藏条目'),
+      nowrap: true,
     },
     {
       key: 'deletedAt',
@@ -125,6 +126,11 @@ export function TrashPage({
           filters={filters}
           columnOptions={options}
           onApplyColumn={applyColumn}
+          query={query}
+          onClearFilters={() => {
+            setQuery('');
+            setFilters({});
+          }}
           reducedMotion={reducedMotion}
           onRowActivate={(item, origin, viaKeyboard) =>
             setDetail({ target: { kind: 'trash', item, entry: null, viaKeyboard }, origin })

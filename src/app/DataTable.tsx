@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon } from '../components/icons';
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, XIcon } from '../components/icons';
+import { Button } from '../components/Button';
 import { EdgeSurface } from '../components/EdgeSurface';
 import { ColumnDialog } from './ColumnDialog';
 import type { ColumnFilter, ColumnOption } from './ColumnDialog';
@@ -45,6 +46,11 @@ export type DataTableProps<Row> = {
   /** Applied filter values are represented in option IDs, not cell render text. */
   filters?: Readonly<Record<string, string[]>>;
   onApplyColumn?: (key: string, value: ColumnFilter) => void;
+  /** Non-empty when this page's clear-all control also clears its search query. */
+  query?: string;
+  onSearch?: (value: string) => void;
+  onRemoveFilter?: (key: string, value: string) => void;
+  onClearFilters?: () => void;
   reducedMotion?: boolean;
 };
 
@@ -67,6 +73,10 @@ export function DataTable<Row>({
   columnOptions = {},
   filters = {},
   onApplyColumn,
+  query = '',
+  onSearch,
+  onRemoveFilter,
+  onClearFilters,
   reducedMotion = false,
 }: DataTableProps<Row>) {
   const [dialogKey, setDialogKey] = useState<string | null>(null);
@@ -75,8 +85,55 @@ export function DataTable<Row>({
     sort,
     values: filters[dialogKey ?? ''] ?? [],
   };
+  const activeFilters = Object.entries(filters).flatMap(([key, values]) =>
+    values.map((value) => ({
+      key,
+      value,
+      title: columns.find((column) => column.key === key)?.label ?? key,
+      label: columnOptions[key]?.find((option) => option.value === value)?.label ?? value,
+    })),
+  );
   return (
     <>
+      {onSearch && (
+        <form
+          className="toolbar"
+          role="search"
+          aria-label="搜索收藏"
+          onSubmit={(event) => event.preventDefault()}
+        >
+          <label className="search">
+            <input
+              type="search"
+              aria-label="搜索"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => onSearch(event.target.value)}
+            />
+          </label>
+        </form>
+      )}
+      {onRemoveFilter && onClearFilters && (activeFilters.length > 0 || query.trim() !== '') && (
+        <div className="filter-pills" aria-label="已应用筛选">
+          {activeFilters.map(({ key, value, title, label }) => (
+            <button
+              key={`${key}:${value}`}
+              type="button"
+              className="filter-pill active"
+              aria-label={`移除筛选：${title} · ${label}`}
+              onClick={() => onRemoveFilter(key, value)}
+            >
+              {title} · {label}
+              <XIcon className="pill-icon" />
+            </button>
+          ))}
+          <Button type="button" className="filter-pill-clear" onClick={onClearFilters}>
+            清除筛选
+          </Button>
+        </div>
+      )}
       <EdgeSurface as="section" className="table-shell" role="region" aria-label={`${label}表格`}>
         <div className="table-scroll" tabIndex={0}>
           <table className="data-table">
@@ -90,7 +147,7 @@ export function DataTable<Row>({
                     <th
                       key={column.key}
                       scope="col"
-                      className={cellClass(column)}
+                      className={headerClass(column)}
                       aria-sort={
                         active ? (sort?.order === 1 ? 'ascending' : 'descending') : undefined
                       }
@@ -192,6 +249,14 @@ export function DataTable<Row>({
       )}
     </>
   );
+}
+
+/** Header cells keep the column's nowrap/class hooks but not `.dt__cell`, whose 54px row
+ *  height and 8px padding belong to body cells only; the header sets its own 38px box. */
+function headerClass<Row>(column: TableColumn<Row>): string {
+  return [column.className, column.nowrap === true ? 'dt__cell--nowrap' : null]
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+    .join(' ');
 }
 
 function cellClass<Row>(column: TableColumn<Row>): string {

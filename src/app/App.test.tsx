@@ -620,16 +620,16 @@ describe('nested collections', () => {
     await openFolders(user);
     await user.click(screen.getByRole('button', { name: '科技' }));
     expect(await entryRow('番茄工作法')).toBeInTheDocument();
-    expectNoEntryRow('番茄日记');
-    expectNoEntryRow('其他条目');
-
-    // The search is still shared state: clearing it on 筛选页 brings every match back,
-    // including the one filed under the other collection.
-    await openFilter(user);
-    await user.clear(screen.getByRole('searchbox', { name: '搜索' }));
     expect(await entryRow('其他条目')).toBeInTheDocument();
+    expectNoEntryRow('番茄日记');
+
+    // Each page keeps its own query: folder membership still scopes 收藏夹页,
+    // while returning to 筛选页 preserves that page's narrowed result.
+    await openFilter(user);
+    expect(screen.getByRole('searchbox', { name: '搜索' })).toHaveValue('番茄');
     expect(await entryRow('番茄工作法')).toBeInTheDocument();
     expect(await entryRow('番茄日记')).toBeInTheDocument();
+    expectNoEntryRow('其他条目');
   });
 
   it("changes an entry's collections by editing its memberships", async () => {
@@ -696,6 +696,59 @@ describe('nested collections', () => {
   }
 });
 describe('labels and discovery', () => {
+  it('keeps column filters independent between the filter and collections pages', async () => {
+    const user = userEvent.setup();
+    const { repository } = openApp();
+    await screen.findByRole('heading', { name: 'Home' });
+    for (const [title, platformLabelId] of [
+      ['B站条目', 'platform-bilibili'],
+      ['抖音条目', 'platform-douyin'],
+    ] as const) {
+      const result = await repository.createEntry({
+        title,
+        url: `https://example.com/${title}`,
+        author: '',
+        platformLabelId,
+        contentLabels: '',
+        folderIds: ['home'],
+      });
+      if (!result.ok) throw new Error('Could not seed the filter isolation entry');
+    }
+    await showFilterPage(user);
+    expect(await entryRow('B站条目')).toBeInTheDocument();
+    expect(await entryRow('抖音条目')).toBeInTheDocument();
+
+    await applyFilterChoice(user, '平台', 'Bilibili');
+    expect(await entryRow('B站条目')).toBeInTheDocument();
+    expectNoEntryRow('抖音条目');
+
+    await openFolders(user);
+    expect(await entryRow('B站条目')).toBeInTheDocument();
+    expect(await entryRow('抖音条目')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '移除筛选：平台 · Bilibili' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '平台列排序与筛选' }));
+    const dialog = await screen.findByRole('dialog', { name: '平台' });
+    await user.click(within(dialog).getByRole('checkbox', { name: '抖音' }));
+    await user.click(within(dialog).getByRole('button', { name: '应用' }));
+    expect(await entryRow('抖音条目')).toBeInTheDocument();
+    expectNoEntryRow('B站条目');
+    expect(screen.getByRole('button', { name: '移除筛选：平台 · 抖音' })).toBeInTheDocument();
+
+    await showFilterPage(user);
+    expect(await entryRow('B站条目')).toBeInTheDocument();
+    expectNoEntryRow('抖音条目');
+    expect(screen.getByRole('button', { name: '移除筛选：平台 · Bilibili' })).toBeInTheDocument();
+
+    await openFolders(user);
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(await entryRow('B站条目')).toBeInTheDocument();
+    expect(await entryRow('抖音条目')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument();
+  });
+
   it('applies ascending and descending sort choices to the visible table', async () => {
     const user = userEvent.setup();
     openApp();
@@ -1651,13 +1704,20 @@ describe('clearing the trash', () => {
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
     const trash = await screen.findByRole('region', { name: '回收站项目表格' });
-    const clear = trash.parentElement?.querySelector<HTMLButtonElement>('.toolbar button');
-    expect(clear).toHaveTextContent('清空回收站');
-    await user.click(clear!);
+    const clear = within(trash.parentElement!.querySelector('.toolbar')!).getByRole('button', {
+      name: '清空回收站',
+    });
+    expect(screen.getAllByRole('button', { name: '清空回收站' })).toHaveLength(1);
+    await user.click(clear);
 
     const dialog = await screen.findByRole('dialog', { name: '清空回收站？' });
     expect(within(dialog).getByText(/2 个项目/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: '清空回收站' }));
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(within(trash).getAllByRole('row')).toHaveLength(3);
+    expect(await screen.findByRole('button', { name: '清空回收站' })).toBe(clear);
+    await user.click(clear);
+    const confirmed = await screen.findByRole('dialog', { name: '清空回收站？' });
+    await user.click(within(confirmed).getByRole('button', { name: '清空回收站' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 

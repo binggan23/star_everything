@@ -1,6 +1,4 @@
 import type { Entry, Folder } from '../../data/collectionRepository';
-import { Button } from '../../components/Button';
-import { XIcon } from '../../components/icons';
 import type { ColumnFilter, ColumnOption } from '../ColumnDialog';
 import { DataTable, type TableColumn, type TableSort } from '../DataTable';
 import { EntryDetail } from '../EntryDetail';
@@ -50,14 +48,6 @@ export function FilterPage({
   onEdit,
   onDiscard,
 }: FilterPageProps) {
-  const active = Object.entries(filters).flatMap(([key, values]) =>
-    values.map((value) => ({
-      key,
-      value,
-      title: columns.find((column) => column.key === key)?.label ?? key,
-      label: options[key]?.find((option) => option.value === value)?.label ?? value,
-    })),
-  );
   const width = useViewportWidth();
   const placement = detail ? detailPlacement('left', width) : undefined;
   const layout = ['filter-page', 'collection-layout', detail ? 'has-detail has-detail--left' : null]
@@ -78,43 +68,6 @@ export function FilterPage({
   return (
     <div className={layout} data-detail-placement={placement}>
       <div className="collection-main">
-        <form
-          className="toolbar"
-          role="search"
-          aria-label="搜索收藏"
-          onSubmit={(event) => event.preventDefault()}
-        >
-          <label className="search">
-            <input
-              type="search"
-              aria-label="搜索"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={query}
-              onChange={(event) => onSearch(event.target.value)}
-            />
-          </label>
-        </form>
-        <div className="filter-pills" aria-label="已应用筛选">
-          {active.map(({ key, value, title, label }) => (
-            <button
-              key={`${key}:${value}`}
-              type="button"
-              className="filter-pill active"
-              aria-label={`移除筛选：${title} · ${label}`}
-              onClick={() => onRemoveFilter(key, value)}
-            >
-              {title} · {label}
-              <XIcon className="pill-icon" />
-            </button>
-          ))}
-          {(active.length > 0 || query.trim() !== '') && (
-            <Button type="button" className="filter-pill-clear" onClick={onClearFilters}>
-              清除筛选
-            </Button>
-          )}
-        </div>
         <DataTable
           label="收藏条目"
           columns={columns}
@@ -126,6 +79,10 @@ export function FilterPage({
           filters={filters}
           columnOptions={options}
           onApplyColumn={onApplyColumn}
+          query={query}
+          onSearch={onSearch}
+          onRemoveFilter={onRemoveFilter}
+          onClearFilters={onClearFilters}
           reducedMotion={reducedMotion}
         />
       </div>

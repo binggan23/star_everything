@@ -645,10 +645,17 @@ td.dt__empty {
      body keeps the spare height instead of stretching the table to the window edge. */
   flex: 0 1 auto;
 }
-.filter-page.has-detail {
+.filter-page.has-detail,
+.trash-page.has-detail {
   /* Beside a docked pane the grid fills the page body so the list and the pane share one
      height, exactly as the prototype's `page-body.has-detail` grid does. */
   flex: 1;
+  min-height: 0;
+}
+.trash-page {
+  /* Like the filter page: without a detail pane the list sizes to its rows, so the page
+     body keeps the spare height instead of stretching the table to the window edge. */
+  flex: 0 1 auto;
   min-height: 0;
 }
 .collection-layout.has-detail--left[data-detail-placement='docked'] {

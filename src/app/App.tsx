@@ -19,7 +19,7 @@ import { Button } from '../components/Button';
 import { EdgeSurface } from '../components/EdgeSurface';
 import { Orb } from '../components/Orb';
 import { PagePreview } from '../components/PagePreview';
-import { PlusIcon, TrashIcon } from '../components/icons';
+import { PlusIcon } from '../components/icons';
 import CardSwap, { Card } from '../components/rb/CardSwap';
 import GooeyNav from '../components/rb/GooeyNav';
 import GradientWaves from '../components/rb/GradientWaves';
@@ -70,6 +70,15 @@ const MORPH_DURATION = 560;
 
 type Status = 'loading' | 'ready' | 'failed';
 type PickerSource = 'entry' | 'workspace';
+type EntryView = {
+  query: string;
+  filters: Record<string, string[]>;
+  sort: TableSort;
+};
+
+function emptyEntryView(): EntryView {
+  return { query: '', filters: {}, sort: { key: 'date', order: -1 } };
+}
 
 function emptyDraft(folderId: string): EntryDraft {
   return {
@@ -132,9 +141,10 @@ export function App({
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(HOME_FOLDER_ID);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filters, setFilters] = useState<Record<string, string[]>>({});
-  const [sort, setSort] = useState<TableSort>({ key: 'date', order: -1 });
+  const [entryViews, setEntryViews] = useState<{
+    filter: EntryView;
+    folders: EntryView;
+  }>(() => ({ filter: emptyEntryView(), folders: emptyEntryView() }));
   const [managingLabels, setManagingLabels] = useState(false);
   const [managingContentLabels, setManagingContentLabels] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -197,18 +207,23 @@ export function App({
         setContentLabels(nextContentLabels);
         setTrashItems(nextTrashItems);
         setSettings(nextSettings);
-        setFilters((current) => ({
-          ...current,
-          platform: (current.platform ?? []).filter((id) =>
-            nextPlatformLabels.some((label) => label.id === id),
-          ),
-          labels: (current.labels ?? []).filter((name) =>
-            nextContentLabels.some((label) => label.name.toLowerCase() === name.toLowerCase()),
-          ),
-          folders: (current.folders ?? []).filter((id) =>
-            nextFolders.some((folder) => folder.id === id),
-          ),
-        }));
+        setEntryViews((current) => {
+          const prune = (view: EntryView): EntryView => ({
+            ...view,
+            filters: {
+              platform: (view.filters.platform ?? []).filter((id) =>
+                nextPlatformLabels.some((label) => label.id === id),
+              ),
+              labels: (view.filters.labels ?? []).filter((name) =>
+                nextContentLabels.some((label) => label.name.toLowerCase() === name.toLowerCase()),
+              ),
+              folders: (view.filters.folders ?? []).filter((id) =>
+                nextFolders.some((folder) => folder.id === id),
+              ),
+            },
+          });
+          return { filter: prune(current.filter), folders: prune(current.folders) };
+        });
         setStatus('ready');
       } catch {
         if (!cancelled) setStatus('failed');
@@ -616,6 +631,21 @@ export function App({
     labels: contentLabels.map((label) => ({ value: label.name, label: `#${label.name}` })),
     folders: folders.map((folder) => ({ value: folder.id, label: folderPath(folders, folder.id) })),
   };
+  const entryPage = page === 'filter' ? 'filter' : 'folders';
+  const { query: searchQuery, filters, sort } = entryViews[entryPage];
+  const setSearchQuery = (query: string) =>
+    setEntryViews((current) => ({
+      ...current,
+      [entryPage]: { ...current[entryPage], query },
+    }));
+  const setFilters = (update: (current: Record<string, string[]>) => Record<string, string[]>) =>
+    setEntryViews((current) => ({
+      ...current,
+      [entryPage]: {
+        ...current[entryPage],
+        filters: update(current[entryPage].filters),
+      },
+    }));
   const columns = entryColumns(folders);
   const query = searchQuery.trim().toLocaleLowerCase();
   const collator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
@@ -676,8 +706,14 @@ export function App({
         ? '没有匹配结果。'
         : '没有符合条件的条目。';
   const applyColumn = (key: string, value: ColumnFilter) => {
-    setFilters((current) => ({ ...current, [key]: value.values }));
-    setSort(value.sort ?? { key: 'date', order: -1 });
+    setEntryViews((current) => ({
+      ...current,
+      [entryPage]: {
+        ...current[entryPage],
+        filters: { ...current[entryPage].filters, [key]: value.values },
+        sort: value.sort ?? { key: 'date', order: -1 },
+      },
+    }));
   };
   const removeFilter = (key: string, value: string) =>
     setFilters((current) => ({
@@ -818,7 +854,7 @@ export function App({
       onRemoveFilter={removeFilter}
       onClearFilters={() => {
         setSearchQuery('');
-        setFilters({});
+        setFilters(() => ({}));
       }}
       onActivateEntry={openDetail}
       onCloseDetail={closeDetail}
@@ -856,6 +892,13 @@ export function App({
           reducedMotion={reduced}
           filters={filters}
           sort={sort}
+          query={searchQuery}
+          onSearch={setSearchQuery}
+          onRemoveFilter={removeFilter}
+          onClearFilters={() => {
+            setSearchQuery('');
+            setFilters(() => ({}));
+          }}
           columnOptions={allColumnOptions}
           onApplyColumn={applyColumn}
         />
@@ -921,8 +964,7 @@ export function App({
             if (mode === 'replace') {
               setSettings(backup.settings);
               setReplaceCount((count) => count + 1);
-              setSearchQuery('');
-              setFilters({});
+              setEntryViews({ filter: emptyEntryView(), folders: emptyEntryView() });
             }
             reload();
           }}
@@ -1021,6 +1063,9 @@ export function App({
               <div>
                 <h1>{heading}</h1>
                 {isCollectionPage && <p className="sub">{`${visibleEntries.length} 条收藏`}</p>}
+                {page === 'trash' && (
+                  <p className="sub">{`${trashItems.length} 项 · 保留 30 天`}</p>
+                )}
               </div>
               <div className="head-actions">
                 {page === 'folders' && (
@@ -1049,17 +1094,6 @@ export function App({
                   >
                     <PlusIcon className="icon" />
                     新增收藏
-                  </Button>
-                )}
-                {page === 'trash' && (
-                  <Button
-                    tone="danger"
-                    disabled={trashItems.length === 0}
-                    onClick={() => void clearTrash()}
-                    reducedMotion={reduced}
-                  >
-                    <TrashIcon className="icon" />
-                    清空回收站
                   </Button>
                 )}
               </div>

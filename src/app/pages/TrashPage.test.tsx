@@ -51,8 +51,11 @@ describe('trash page', () => {
   it('requires confirmation before clearing trash and leaves data alone on cancel', async () => {
     const user = userEvent.setup();
     const { clear } = setup();
-    await user.click(screen.getByRole('button', { name: '清空回收站' }));
-    const dialog = await screen.findByRole('dialog');
+    const clearButtons = screen.getAllByRole('button', { name: '清空回收站' });
+    expect(clearButtons).toHaveLength(1);
+    await user.click(clearButtons[0]!);
+    const dialog = await screen.findByRole('dialog', { name: '清空回收站？' });
+    expect(clear).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(clear).not.toHaveBeenCalled();
     expect(screen.getByRole('row', { name: /旧版灵感/ })).toBeInTheDocument();

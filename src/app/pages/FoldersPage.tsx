@@ -6,7 +6,8 @@ import { collectFolderSubtree } from '../../domain/collection';
 import { useViewportWidth, detailPlacement } from '../detailLayout';
 import type { DetailSide } from '../detailLayout';
 import { DataTable } from '../DataTable';
-import { entryColumns, newestFirst } from '../entryColumns';
+import { entryColumns } from '../entryColumns';
+import { folderPath } from '../../domain/collection';
 import { FolderTree } from '../FolderTree';
 
 export type CollectionsPageProps = {
@@ -27,6 +28,10 @@ export type CollectionsPageProps = {
   reducedMotion: boolean;
   filters: Readonly<Record<string, string[]>>;
   sort: { key: string; order: 1 | -1 };
+  query: string;
+  onSearch: (value: string) => void;
+  onRemoveFilter: (key: string, value: string) => void;
+  onClearFilters: () => void;
   columnOptions: Readonly<Record<string, readonly import('../ColumnDialog').ColumnOption[]>>;
   onApplyColumn: (key: string, value: import('../ColumnDialog').ColumnFilter) => void;
 };
@@ -51,6 +56,10 @@ export function CollectionsPage({
   reducedMotion,
   filters,
   sort,
+  query,
+  onSearch,
+  onRemoveFilter,
+  onClearFilters,
   columnOptions,
   onApplyColumn,
 }: CollectionsPageProps) {
@@ -82,7 +91,35 @@ export function CollectionsPage({
     const collator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
     const column = columns.find((candidate) => candidate.key === sort.key) ?? columns[5]!;
     return visibleEntries
-      .filter((entry) => entry.folderIds.some((id) => subtree.has(id)))
+      .filter((entry) => {
+        if (!entry.folderIds.some((id) => subtree.has(id))) return false;
+        const searchable = [
+          entry.title ?? '',
+          entry.url ?? '',
+          entry.author ?? '',
+          entry.platformLabelName ?? '',
+          ...entry.contentLabels,
+          ...entry.folderIds.map((id) => folderPath(folders, id)),
+        ]
+          .join(' ')
+          .toLocaleLowerCase();
+        const normalizedQuery = query.trim().toLocaleLowerCase();
+        if (normalizedQuery && !searchable.includes(normalizedQuery)) return false;
+        if (filters.platform?.length && !filters.platform.includes(entry.platformLabelId ?? ''))
+          return false;
+        if (
+          filters.labels?.length &&
+          !entry.contentLabels.some((label) => filters.labels?.includes(label))
+        )
+          return false;
+        if (filters.folders?.length) {
+          const allowed = new Set(
+            filters.folders.flatMap((id) => [...collectFolderSubtree(folders, [id])]),
+          );
+          if (!entry.folderIds.some((id) => allowed.has(id))) return false;
+        }
+        return true;
+      })
       .slice()
       .sort(
         (left, right) =>
@@ -92,7 +129,7 @@ export function CollectionsPage({
             String(column.accessor(right) ?? ''),
           ),
       );
-  }, [visibleEntries, subtree, columns, sort]);
+  }, [visibleEntries, subtree, columns, sort, filters, folders, query]);
 
   // The tree is the grid's first track; the row detail is the last one when it docks.
   const layout = [
@@ -135,6 +172,10 @@ export function CollectionsPage({
           filters={filters}
           columnOptions={columnOptions}
           onApplyColumn={onApplyColumn}
+          query={query}
+          onSearch={onSearch}
+          onRemoveFilter={onRemoveFilter}
+          onClearFilters={onClearFilters}
           reducedMotion={reducedMotion}
         />
       </section>

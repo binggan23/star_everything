@@ -436,9 +436,11 @@ it('opens platform label management and trash cleanup from settings', async () =
   await screen.findByRole('heading', { name: '回收站' });
   const trash = await screen.findByRole('region', { name: '回收站项目表格' });
   expect(within(trash).getByText('30 天')).toBeInTheDocument();
-  const clear = trash.parentElement?.querySelector<HTMLButtonElement>('.toolbar button');
-  expect(clear).toHaveTextContent('清空回收站');
-  await user.click(clear!);
+  const clear = within(trash.parentElement!.querySelector('.toolbar')!).getByRole('button', {
+    name: '清空回收站',
+  });
+  expect(screen.getAllByRole('button', { name: '清空回收站' })).toHaveLength(1);
+  await user.click(clear);
   const confirm = await screen.findByRole('dialog', { name: '清空回收站？' });
   await user.click(within(confirm).getByRole('button', { name: '清空回收站' }));
   expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
