@@ -50,6 +50,16 @@ async function openRowDetail(user: ReturnType<typeof userEvent.setup>, name: str
   return screen.findByRole('region', { name: '收藏详情' });
 }
 
+/** Opens a trash row's detail, where restore and permanent deletion now live. */
+async function openTrashRowDetail(
+  user: ReturnType<typeof userEvent.setup>,
+  trash: HTMLElement,
+  name: string,
+) {
+  await user.click(within(trash).getByRole('row', { name: new RegExp(escape(name)) }));
+  return screen.findByRole('region', { name: '回收站项目详情' });
+}
+
 /** Moves an entry to the trash through its row detail; the table has no action column. */
 async function discardEntry(user: ReturnType<typeof userEvent.setup>, name: string) {
   const detail = await openRowDetail(user, name);
@@ -1318,8 +1328,11 @@ describe('content label management', () => {
     await entryRow('临时标签作者');
     await discardEntry(user, '临时标签作者');
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    await user.click(screen.getByRole('button', { name: '立即清除 临时标签作者' }));
-    await user.click(screen.getByRole('button', { name: '永久清除' }));
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    const detail = await openTrashRowDetail(user, trash, '临时标签作者');
+    await user.click(within(detail).getByRole('button', { name: '永久删除' }));
+    const confirm = await screen.findByRole('dialog', { name: '永久删除？' });
+    await user.click(within(confirm).getByRole('button', { name: '永久删除' }));
     await screen.findByText('回收站是空的。');
     // The reusable label filters and their manager live on 筛选页.
     await openFilter(user);
@@ -1348,11 +1361,12 @@ describe('trash and recovery', () => {
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
     expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
-    const trash = screen.getByRole('list', { name: '回收站项目' });
+    const trash = screen.getByRole('region', { name: '回收站项目表格' });
     expect(within(trash).getByText('老番茄')).toBeInTheDocument();
-    expect(within(trash).getByText('剩余 30 天')).toBeInTheDocument();
+    expect(within(trash).getByText('30 天')).toBeInTheDocument();
 
-    await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
+    const detail = await openTrashRowDetail(user, trash, '老番茄');
+    await user.click(within(detail).getByRole('button', { name: '恢复' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
     await openFilter(user);
@@ -1372,12 +1386,13 @@ describe('trash and recovery', () => {
     await discardEntry(user, '影视飓风');
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
-    expect(within(trash).getByText('剩余 30 天')).toBeInTheDocument();
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    expect(within(trash).getByText('30 天')).toBeInTheDocument();
 
-    await user.click(within(trash).getByRole('button', { name: '立即清除 影视飓风' }));
-    const confirm = await screen.findByRole('dialog', { name: '永久清除？' });
-    await user.click(within(confirm).getByRole('button', { name: '永久清除' }));
+    const detail = await openTrashRowDetail(user, trash, '影视飓风');
+    await user.click(within(detail).getByRole('button', { name: '永久删除' }));
+    const confirm = await screen.findByRole('dialog', { name: '永久删除？' });
+    await user.click(within(confirm).getByRole('button', { name: '永久删除' }));
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 
     await openFilter(user);
@@ -1482,11 +1497,12 @@ describe('collection trash group', () => {
     expect(screen.queryByText('组件库')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
     expect(within(trash).getByText('科技')).toBeInTheDocument();
-    expect(within(trash).getByText('收藏夹 · 2 个收藏夹 · 1 个条目')).toBeInTheDocument();
+    expect(within(trash).getByText('收藏夹删除组')).toBeInTheDocument();
 
-    await user.click(within(trash).getByRole('button', { name: '恢复 科技' }));
+    const detail = await openTrashRowDetail(user, trash, '科技');
+    await user.click(within(detail).getByRole('button', { name: '恢复' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
     await openFolders(user);
@@ -1543,8 +1559,8 @@ describe('trash retention', () => {
     await discardEntry(user, '老番茄');
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    let trash = await screen.findByRole('list', { name: '回收站项目' });
-    expect(within(trash).getByText('剩余 30 天')).toBeInTheDocument();
+    let trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    expect(within(trash).getByText('30 天')).toBeInTheDocument();
 
     first.unmount();
     first.close();
@@ -1554,8 +1570,8 @@ describe('trash retention', () => {
     openApp({ databasePath: first.databasePath, directory: first.directory, now: () => today });
     await screen.findByRole('heading', { name: 'Home' });
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    trash = await screen.findByRole('list', { name: '回收站项目' });
-    expect(within(trash).getByText('剩余 20 天')).toBeInTheDocument();
+    trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    expect(within(trash).getByText('20 天')).toBeInTheDocument();
   });
 
   it('purges trashed items once the retention window has elapsed', async () => {
@@ -1599,19 +1615,20 @@ describe('permanent cleanup', () => {
     await discardEntry(user, '影视飓风');
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
-    await user.click(within(trash).getByRole('button', { name: '立即清除 影视飓风' }));
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    const detail = await openTrashRowDetail(user, trash, '影视飓风');
+    await user.click(within(detail).getByRole('button', { name: '永久删除' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '永久清除？' });
+    const dialog = await screen.findByRole('dialog', { name: '永久删除？' });
     expect(within(dialog).getByText(/无法恢复/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
 
-    expect(screen.getByRole('list', { name: '回收站项目' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '回收站项目表格' })).toBeInTheDocument();
     expect(within(trash).getByText('影视飓风')).toBeInTheDocument();
 
-    await user.click(within(trash).getByRole('button', { name: '立即清除 影视飓风' }));
-    const again = await screen.findByRole('dialog', { name: '永久清除？' });
-    await user.click(within(again).getByRole('button', { name: '永久清除' }));
+    await user.click(within(detail).getByRole('button', { name: '永久删除' }));
+    const again = await screen.findByRole('dialog', { name: '永久删除？' });
+    await user.click(within(again).getByRole('button', { name: '永久删除' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
   });
@@ -1633,10 +1650,12 @@ describe('clearing the trash', () => {
     }
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    await screen.findByRole('list', { name: '回收站项目' });
-    await user.click(screen.getByRole('button', { name: '立即清空回收站' }));
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    const clear = trash.parentElement?.querySelector<HTMLButtonElement>('.toolbar button');
+    expect(clear).toHaveTextContent('清空回收站');
+    await user.click(clear!);
 
-    const dialog = await screen.findByRole('dialog', { name: '永久清除？' });
+    const dialog = await screen.findByRole('dialog', { name: '清空回收站？' });
     expect(within(dialog).getByText(/2 个项目/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '清空回收站' }));
 
@@ -1668,8 +1687,9 @@ describe('trash and content labels', () => {
     );
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
-    await user.click(within(trash).getByRole('button', { name: '恢复 老番茄' }));
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    const detail = await openTrashRowDetail(user, trash, '老番茄');
+    await user.click(within(detail).getByRole('button', { name: '恢复' }));
     await screen.findByText('回收站是空的。');
 
     await openFilter(user);
@@ -1705,9 +1725,10 @@ describe('trash group under a deleted collection', () => {
     expect(screen.queryByRole('button', { name: '生活' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
     expect(within(trash).getByText('科技')).toBeInTheDocument();
-    await user.click(within(trash).getByRole('button', { name: '恢复 科技' }));
+    const detail = await openTrashRowDetail(user, trash, '科技');
+    await user.click(within(detail).getByRole('button', { name: '恢复' }));
 
     expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
     await openFolders(user);
@@ -1878,7 +1899,7 @@ describe('collection table and row detail', () => {
     expect(await screen.findByRole('table', { name: '收藏条目' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '回收站' }));
-    const trash = await screen.findByRole('list', { name: '回收站项目' });
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
     expect(within(trash).getByText('待回收作者')).toBeInTheDocument();
   });
 

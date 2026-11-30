@@ -2447,6 +2447,14 @@ dialog.filter-dialog .column-filters {
   margin-block-start: 1rem;
 }
 
+.shared-confirm-dialog .dialog-body {
+  padding-top: 12px;
+}
+
+.shared-confirm-dialog .dialog-body > .confirm-impact {
+  margin: 0;
+}
+
 .confirm-dialog {
   max-width: min(28rem, calc(100vw - 2rem));
   padding: 1.25rem;

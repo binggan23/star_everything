@@ -112,8 +112,11 @@ describe('panels take the switch from the app, not the OS', () => {
     // Trash cleanup confirmation, reached from the trash page.
     await user.click(screen.getByRole('button', { name: '回收站' }));
     await screen.findByRole('heading', { name: '回收站' });
-    await user.click(await screen.findByRole('button', { name: '立即清空回收站' }));
-    const purge = await screen.findByRole('dialog', { name: '永久清除？' });
+    const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+    const clear = trash.parentElement?.querySelector<HTMLButtonElement>('.toolbar button');
+    expect(clear).toHaveTextContent('清空回收站');
+    await user.click(clear!);
+    const purge = await screen.findByRole('dialog', { name: '清空回收站？' });
     expect(purge).toHaveAttribute('data-reduced-motion', 'true');
   });
 });
