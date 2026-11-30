@@ -42,6 +42,12 @@ async function openRowDetail(user: User, name: string) {
   return screen.findByRole('region', { name: '收藏详情' });
 }
 
+/** Opens a trash row's detail, where restore and permanent deletion now live. */
+async function openTrashRowDetail(user: User, name: string) {
+  await user.click(await entryRow(name));
+  return screen.findByRole('region', { name: '回收站项目详情' });
+}
+
 async function openFolders(user: User) {
   await user.click(screen.getByRole('button', { name: '收藏夹页' }));
 }
@@ -358,8 +364,10 @@ it('replaces the entire local state only after confirmation and restores a delet
   expect(await entryRow('备份中的作者')).toBeInTheDocument();
   expect(screen.queryByRole('row', { name: /本地作者/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '回收站' }));
-  expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '恢复 原收藏夹' }));
+  const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+  expect(within(trash).getByText('30 天')).toBeInTheDocument();
+  const detail = await openTrashRowDetail(user, '原收藏夹');
+  await user.click(within(detail).getByRole('button', { name: '恢复' }));
   await openFolders(user);
   await user.click(await screen.findByRole('button', { name: '原子收藏夹' }));
   const entry = await entryRow('回收站里的作者');
@@ -426,9 +434,12 @@ it('opens platform label management and trash cleanup from settings', async () =
   expect(await screen.findByRole('button', { name: '重命名 新平台' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: '打开回收站' }));
   await screen.findByRole('heading', { name: '回收站' });
-  expect(await screen.findByText('剩余 30 天')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: '立即清空回收站' }));
-  const confirm = screen.getByRole('dialog');
+  const trash = await screen.findByRole('region', { name: '回收站项目表格' });
+  expect(within(trash).getByText('30 天')).toBeInTheDocument();
+  const clear = trash.parentElement?.querySelector<HTMLButtonElement>('.toolbar button');
+  expect(clear).toHaveTextContent('清空回收站');
+  await user.click(clear!);
+  const confirm = await screen.findByRole('dialog', { name: '清空回收站？' });
   await user.click(within(confirm).getByRole('button', { name: '清空回收站' }));
   expect(await screen.findByText('回收站是空的。')).toBeInTheDocument();
 });

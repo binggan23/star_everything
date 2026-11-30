@@ -40,7 +40,7 @@ import { PAGE_DEFS } from './navigation';
 import type { PageId } from './navigation';
 import { PlatformLabelManager } from './PlatformLabelManager';
 import { SettingsPage } from './pages/SettingsPage';
-import { TrashPanel } from './TrashPanel';
+import { TrashPage } from './pages/TrashPage';
 
 /** React Bits GradientWaves — the "Dusk" preset from the finalized prototype. */
 const DUSK = {
@@ -929,7 +929,7 @@ export function App({
         />
       </SettingsPage>
     ) : page === 'trash' ? (
-      <TrashPanel
+      <TrashPage
         reducedMotion={reduced}
         items={trashItems}
         onRestore={(id) => void restoreTrashItem(id)}
