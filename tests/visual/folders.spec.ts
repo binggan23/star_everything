@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PROTOTYPE_URL = process.env.VISUAL_PROTOTYPE_URL ?? 'http://127.0.0.1:5173';
-const CAPTURE = process.env.VISUAL_UPDATE === '1';
-const BASELINE_DIR = resolve(process.cwd(), '.visual/baseline');
+import { BASELINE_DIR, CAPTURE, PROTOTYPE_URL } from './harness';
+
 const baseline = (scene: string, theme: string) => `${scene}-${theme}.png`;
 
 async function openCollections(page: import('@playwright/test').Page) {

@@ -11,3 +11,5 @@ reports/
 .visual/
 test-results/
 playwright-report/
+# Local copy of the finalized prototype used only to capture visual baselines.
+prototype/

@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
+import { BASELINE_DIR, CAPTURE, PROTOTYPE_URL } from './harness';
+
 /**
  * Prototype-comparison spec: the entry screen, the deck swap by drag and by arrow keys,
  * and the ball → navigation transition (mid state and end state).
@@ -18,10 +20,6 @@ import { dirname, resolve } from 'node:path';
  * prototype or its baselines are unavailable the comparison is skipped with a reason —
  * it never passes silently.
  */
-
-const PROTOTYPE_URL = process.env.VISUAL_PROTOTYPE_URL ?? 'http://127.0.0.1:5173';
-const BASELINE_DIR = resolve(process.cwd(), '.visual/baseline');
-const CAPTURE = process.env.VISUAL_UPDATE === '1';
 
 type Scene = {
   name: string;

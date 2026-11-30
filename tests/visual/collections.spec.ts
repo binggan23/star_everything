@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { BASELINE_DIR, CAPTURE, PROTOTYPE_URL } from './harness';
+
 /**
  * Prototype-comparison spec for the collections page: the six-column table, the folder tree
  * and the row detail — as a right-hand side sheet at 1080x720 and 720x520, docked in the
@@ -25,10 +27,6 @@ import { resolve } from 'node:path';
  * the app still carries the V1 query form above the grid, so a full-page shot would compare
  * scaffolding rather than the work under test.
  */
-
-const PROTOTYPE_URL = process.env.VISUAL_PROTOTYPE_URL ?? 'http://127.0.0.1:5173';
-const BASELINE_DIR = resolve(process.cwd(), '.visual/baseline');
-const CAPTURE = process.env.VISUAL_UPDATE === '1';
 
 /** The three acceptance sizes from `docs/srsV0.1.1.md` §11. */
 const SIZES = [

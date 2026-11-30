@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
+import { BASELINE_DIR, CAPTURE, PROTOTYPE_URL } from './harness';
+
 /**
  * Appearance scenes: the two Dusk palettes, the panel-opacity range (55/91/100) and the
  * app-controlled reduced-motion state, compared against prototype-captured baselines.
@@ -18,10 +20,6 @@ import { dirname, resolve } from 'node:path';
  * slider, 减少动效 checkbox), so a scene prepares each side through the user's own path.
  * Images stay in the git-ignored `.visual/` directory.
  */
-
-const PROTOTYPE_URL = process.env.VISUAL_PROTOTYPE_URL ?? 'http://127.0.0.1:5173';
-const BASELINE_DIR = resolve(process.cwd(), '.visual/baseline');
-const CAPTURE = process.env.VISUAL_UPDATE === '1';
 
 /**
  * The appearance group is the whole comparison target for this ticket: the other groups

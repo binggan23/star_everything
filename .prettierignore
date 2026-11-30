@@ -6,3 +6,6 @@ src-tauri/target/
 src-tauri/gen/
 src-tauri/icons/
 .visual/
+# The finalized prototype is a primary source, kept as authored; formatting it would
+# change the thing the visual baselines are captured from.
+prototype/

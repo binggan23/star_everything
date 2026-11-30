@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { resolve } from 'node:path';
 
 /**
  * Prototype-comparison harness. Baselines are captured from the local finalized prototype
@@ -10,7 +11,17 @@ import { defineConfig } from '@playwright/test';
  *
  * The app under test mounts through `visual.html` on a deterministic fixture repository;
  * it is test-only and excluded from `npm run build`.
+ *
+ * `VISUAL_BASELINE_DIR` points baselines at one shared directory instead of this
+ * checkout's `.visual/`, so a ticket worktree compares against the baseline captured
+ * once in the main tree instead of re-photographing the prototype for itself.
  */
+const shared = process.env.VISUAL_BASELINE_DIR;
+const baselineDir = shared ? resolve(shared) : resolve(process.cwd(), '.visual/baseline');
+const resultsDir = shared
+  ? resolve(shared, '../results')
+  : resolve(process.cwd(), '.visual/results');
+
 export default defineConfig({
   testDir: './tests/visual',
   // One worker keeps the single WebGL scene at a time; the scenes are sequential anyway.
@@ -18,9 +29,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list']],
-  outputDir: './.visual/results',
+  outputDir: resultsDir,
   // Baselines live outside the app tree and are git-ignored.
-  snapshotPathTemplate: '{testDir}/../../.visual/baseline/{arg}{ext}',
+  snapshotPathTemplate: `${baselineDir}/{arg}{ext}`,
   timeout: 120_000,
   expect: {
     timeout: 20_000,

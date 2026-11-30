@@ -16,6 +16,10 @@ Five canonical roles, label strings equal to their names: `needs-triage`, `needs
 
 Single-context: one `GLOSSARY.md` plus `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Multi-worktree work
+
+When a task runs across worktrees (every `implement-spec` ticket does), read `docs/agents/worktrees.md` first: it covers sharing one set of prototype baselines through `VISUAL_BASELINE_DIR`, and why subagent notes must not live in `/tmp`.
+
 ## 前端规范
 
 - Do not put business rules or useless UX copy on the page. Show only what helps users complete the task, understand the data, or decide the next step. Express business rules through control constraints, field validation, pre-submit confirmation, and failure feedback—not persistent explanatory text in pages, panels, forms, or modals. Remove duplicate titles, redundant buttons, implementation details, API constraints, and unhelpful explanations.
