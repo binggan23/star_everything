@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Entry, Folder } from '../data/collectionRepository';
 import { EdgeSurface } from '../components/EdgeSurface';
 import { PencilIcon, RotateCcwIcon, TrashIcon, XIcon } from '../components/icons';
-import { entryFolderPaths, platformTone, primaryValue } from './entryDisplay';
+import { entryFolderPaths, platformTone, primaryValue, trashKindLabel } from './entryDisplay';
 import { detailPlacement, useViewportWidth } from './detailLayout';
 import type { DetailPlacement, DetailSide } from './detailLayout';
 import type { TrashItem } from '../data/collectionRepository';
@@ -125,7 +125,7 @@ export function EntryDetail({
           {trash ? (
             <>
               <dt>类型</dt>
-              <dd>{target.item.kind === 'collection' ? '收藏夹删除组' : '收藏条目'}</dd>
+              <dd>{trashKindLabel(target.item.kind)}</dd>
               <dt>删除时间</dt>
               <dd className="mono">{target.item.deletedAt.slice(0, 10)}</dd>
               <dt>剩余天数</dt>

@@ -10,6 +10,7 @@ import { detailPlacement, useViewportWidth } from '../detailLayout';
 import { DataTable } from '../DataTable';
 import type { TableColumn, TableSort } from '../DataTable';
 import type { ColumnFilter, ColumnOption } from '../ColumnDialog';
+import { trashKindLabel } from '../entryDisplay';
 
 export type TrashPageProps = {
   items: readonly TrashItem[];
@@ -40,7 +41,7 @@ export function TrashPage({
       key: 'kind',
       label: '类型',
       accessor: (item) => item.kind,
-      render: (item) => (item.kind === 'collection' ? '收藏夹删除组' : '收藏条目'),
+      render: (item) => trashKindLabel(item.kind),
       nowrap: true,
     },
     {
@@ -60,8 +61,8 @@ export function TrashPage({
   ];
   const options: Record<string, ColumnOption[]> = {
     kind: [
-      { value: 'entry', label: '收藏条目' },
-      { value: 'collection', label: '收藏夹删除组' },
+      { value: 'entry', label: trashKindLabel('entry') },
+      { value: 'collection', label: trashKindLabel('collection') },
     ],
   };
   const rows = useMemo(() => {
@@ -72,7 +73,7 @@ export function TrashPage({
       .filter((item) => {
         if (
           q &&
-          `${item.label} ${item.kind === 'entry' ? '收藏条目' : '收藏夹删除组'} ${item.deletedAt} ${item.retentionDays}`
+          `${item.label} ${trashKindLabel(item.kind)} ${item.deletedAt} ${item.retentionDays}`
             .toLocaleLowerCase()
             .indexOf(q) < 0
         )

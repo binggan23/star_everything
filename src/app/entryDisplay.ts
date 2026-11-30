@@ -35,3 +35,8 @@ export function entryFolderPaths(entry: Entry, folders: readonly Folder[]): stri
 export function folderLeaf(path: string): string {
   return path.split(' / ').at(-1) ?? path;
 }
+
+/** How a trashed item's kind reads in the table, the detail pane and the page preview. */
+export function trashKindLabel(kind: 'collection' | 'entry'): string {
+  return kind === 'collection' ? '收藏夹删除组' : '收藏条目';
+}

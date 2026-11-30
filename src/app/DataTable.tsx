@@ -34,14 +34,13 @@ export type DataTableProps<Row> = {
   rowKey: (row: Row) => string;
   /** Shown inside the table body when there is nothing to list. */
   empty: ReactNode;
-  /** Makes the row itself the target: click and Enter/Space. */
-  /** `viaKeyboard` lets the caller move focus into the target the way the user arrived. */
+  /** Makes the row itself the target: click and Enter/Space. `viaKeyboard` lets the caller
+   *  move focus into the target the way the user arrived. */
   onRowActivate?: (row: Row, origin: HTMLElement, viaKeyboard: boolean) => void;
   sort?: TableSort;
   /** Extension point for the shared column dialog (#22); the dialog itself lives there. */
   onHeaderActivate?: (columnKey: string) => void;
-  /** Applied filter count per column key, drawn as a badge in the header. */
-  filterCounts?: Readonly<Record<string, number>>;
+  /** Choices the column dialog offers; the header badge reads the applied value count. */
   columnOptions?: Readonly<Record<string, readonly ColumnOption[]>>;
   /** Applied filter values are represented in option IDs, not cell render text. */
   filters?: Readonly<Record<string, string[]>>;
@@ -69,7 +68,6 @@ export function DataTable<Row>({
   onRowActivate,
   sort,
   onHeaderActivate,
-  filterCounts,
   columnOptions = {},
   filters = {},
   onApplyColumn,
@@ -142,7 +140,7 @@ export function DataTable<Row>({
               <tr>
                 {columns.map((column) => {
                   const active = sort?.key === column.key;
-                  const count = filterCounts?.[column.key] ?? filters[column.key]?.length ?? 0;
+                  const count = filters[column.key]?.length ?? 0;
                   return (
                     <th
                       key={column.key}

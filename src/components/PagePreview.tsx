@@ -4,6 +4,7 @@ import type { Settings } from '../domain/settings';
 import { SearchIcon, TickIcon, PlusIcon, TrashIcon } from './icons';
 import type { PageId } from '../app/navigation';
 import { PAGE_DEFS } from '../app/navigation';
+import { trashKindLabel } from '../app/entryDisplay';
 
 /**
  * A scaled, non-interactive snapshot of each real page, drawn on a CardSwap card. The
@@ -185,9 +186,7 @@ function TrashPreview({ trash }: { trash: readonly TrashItem[] }) {
             <span className="pp-col-title">
               <strong>{item.label}</strong>
             </span>
-            <span className="pp-muted">
-              {item.kind === 'collection' ? '收藏夹删除组' : '收藏条目'}
-            </span>
+            <span className="pp-muted">{trashKindLabel(item.kind)}</span>
             <span>
               <span className="pp-tag violet">{item.retentionDays} 天</span>
             </span>
