@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 
 import { BackupError, readBackup } from '../domain/backup';
 import type { BackupData, ImportMode } from '../domain/backup';
+import { EdgeSurface } from '../components/EdgeSurface';
+import { Button } from '../components/Button';
 import { ConfirmDialog } from './ConfirmDialog';
 
 function downloadBackup(text: string) {
@@ -26,12 +28,16 @@ const importErrors = {
 export function BackupPanel({
   onExport,
   onImport,
+  reducedMotion,
 }: {
   onExport: () => Promise<string>;
   onImport: (backup: BackupData, mode: ImportMode) => Promise<void>;
+  /** App-controlled motion preference, forwarded to the replace confirmation. */
+  reducedMotion?: boolean;
 }) {
   const fileId = useId();
   const feedbackId = useId();
+  const headingId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [pendingReplace, setPendingReplace] = useState<BackupData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,11 +78,16 @@ export function BackupPanel({
   }
 
   return (
-    <section className="settings-section">
-      <h2>备份</h2>
-      <button type="button" className="secondary" disabled={busy} onClick={handleExport}>
+    <EdgeSurface
+      as="section"
+      className="setting-section"
+      aria-labelledby={headingId}
+      reducedMotion={reducedMotion}
+    >
+      <h2 id={headingId}>数据</h2>
+      <Button type="button" className="secondary" disabled={busy} onClick={handleExport}>
         导出 JSON 备份
-      </button>
+      </Button>
       <div className="field">
         <label htmlFor={fileId}>备份文件</label>
         <input
@@ -93,7 +104,7 @@ export function BackupPanel({
         />
       </div>
       <div className="settings-options">
-        <button
+        <Button
           type="button"
           className="secondary"
           disabled={file === null}
@@ -101,8 +112,8 @@ export function BackupPanel({
           onClick={() => void handleImport('merge')}
         >
           合并导入
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           className="secondary"
           disabled={file === null}
@@ -110,7 +121,7 @@ export function BackupPanel({
           onClick={() => void handleImport('replace')}
         >
           替换导入
-        </button>
+        </Button>
       </div>
       {pendingReplace !== null && (
         <ConfirmDialog
@@ -118,6 +129,7 @@ export function BackupPanel({
           description="本机的收藏条目、标签、收藏夹、设置和回收站将被此备份覆盖，无法撤销。"
           closeOnConfirm
           confirmLabel="确认替换"
+          reducedMotion={reducedMotion}
           onCancel={() => setPendingReplace(null)}
           onConfirm={() => {
             setPendingReplace(null);
@@ -134,6 +146,6 @@ export function BackupPanel({
           {feedback.text}
         </p>
       )}
-    </section>
+    </EdgeSurface>
   );
 }

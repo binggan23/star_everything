@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
+import { Button } from '../components/Button';
+import { XIcon } from '../components/icons';
 import type { ReactNode } from 'react';
 
 export type ConfirmDialogProps = {
@@ -6,7 +8,11 @@ export type ConfirmDialogProps = {
   children?: ReactNode;
   description?: string;
   closeOnConfirm?: boolean;
+  /** Use the shared app dialog layout instead of the legacy compact confirmation. */
+  variant?: 'legacy' | 'shared';
   confirmLabel: string;
+  /** App-controlled motion preference; skips the entrance animation when reduced. */
+  reducedMotion?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -20,7 +26,9 @@ export function ConfirmDialog({
   children,
   description,
   closeOnConfirm = false,
+  variant = 'legacy',
   confirmLabel,
+  reducedMotion = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -43,7 +51,8 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="confirm-dialog"
+      className={variant === 'shared' ? 'shared-confirm-dialog' : 'confirm-dialog'}
+      data-reduced-motion={reducedMotion ? 'true' : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -51,28 +60,64 @@ export function ConfirmDialog({
         cancel();
       }}
     >
-      <h2 id={titleId}>{title}</h2>
-      {description && (
-        <p className="confirm-impact" id={descriptionId}>
-          {description}
-        </p>
+      {variant === 'shared' ? (
+        <>
+          <header className="dialog-head">
+            <h2 id={titleId}>{title}</h2>
+            <button type="button" className="icon-button" aria-label="关闭" onClick={cancel}>
+              <XIcon className="icon" />
+            </button>
+          </header>
+          <div className="dialog-body">
+            {description && (
+              <p className="confirm-impact" id={descriptionId}>
+                {description}
+              </p>
+            )}
+            {children}
+            <footer className="dialog-actions">
+              <Button type="button" autoFocus onClick={cancel}>
+                取消
+              </Button>
+              <Button
+                type="button"
+                tone="danger"
+                onClick={() => {
+                  if (closeOnConfirm) dialogRef.current?.close?.();
+                  onConfirm();
+                }}
+              >
+                {confirmLabel}
+              </Button>
+            </footer>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 id={titleId}>{title}</h2>
+          {description && (
+            <p className="confirm-impact" id={descriptionId}>
+              {description}
+            </p>
+          )}
+          {children}
+          <div className="form-actions">
+            <button type="button" className="secondary" autoFocus onClick={cancel}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                if (closeOnConfirm) dialogRef.current?.close?.();
+                onConfirm();
+              }}
+            >
+              {confirmLabel}
+            </button>
+          </div>
+        </>
       )}
-      {children}
-      <div className="form-actions">
-        <button type="button" className="secondary" autoFocus onClick={cancel}>
-          取消
-        </button>
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            if (closeOnConfirm) dialogRef.current?.close?.();
-            onConfirm();
-          }}
-        >
-          {confirmLabel}
-        </button>
-      </div>
     </dialog>
   );
 }

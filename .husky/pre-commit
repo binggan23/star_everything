@@ -1,0 +1,10 @@
+npx lint-staged
+npm run typecheck
+# shellcheck is a separate install (`apt-get install shellcheck`). CI must have it; a local
+# checkout without it warns instead of blocking every commit, since CI is the guardrail.
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck scripts/*.sh
+else
+  echo "shellcheck not installed locally; CI still runs it" >&2
+fi
+npm test

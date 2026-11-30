@@ -8,12 +8,20 @@ export type TrashPanelProps = {
   onRestore: (id: string) => void;
   onPurge: (id: string) => void;
   onClearAll: () => void;
+  /** App-controlled motion preference, forwarded to the confirmation. */
+  reducedMotion?: boolean;
 };
 
 type PendingPurge = { kind: 'one'; item: TrashItem } | { kind: 'all' } | null;
 
 /** Recoverable deleted entries and collection groups, newest first. */
-export function TrashPanel({ items, onRestore, onPurge, onClearAll }: TrashPanelProps) {
+export function TrashPanel({
+  items,
+  onRestore,
+  onPurge,
+  onClearAll,
+  reducedMotion,
+}: TrashPanelProps) {
   const [pending, setPending] = useState<PendingPurge>(null);
 
   if (items.length === 0) {
@@ -66,6 +74,7 @@ export function TrashPanel({ items, onRestore, onPurge, onClearAll }: TrashPanel
         <ConfirmDialog
           title="永久清除？"
           confirmLabel={pending.kind === 'all' ? '清空回收站' : '永久清除'}
+          reducedMotion={reducedMotion}
           onCancel={() => setPending(null)}
           onConfirm={() => {
             if (pending.kind === 'all') onClearAll();

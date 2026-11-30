@@ -10,6 +10,7 @@ import {
   BILIBILI_VIDEO_PAGE,
   DOUYIN_SHORT_LINK_PAGE,
 } from '../test/fixtures/publicPages';
+import { enterWorkspace } from '../test/enterWorkspace';
 import { createTestRecognizer } from '../test/support/publicPageFetcher';
 import { openTestRepository } from '../test/support/testRepository';
 import type { TestRepository } from '../test/support/testRepository';
@@ -26,19 +27,30 @@ function openApp(pages: Readonly<Record<string, PublicPage | null>> = {}) {
   opened = openTestRepository();
   const { recognizer, requests } = createTestRecognizer(pages);
   const view = render(<App repository={opened.repository} recognizer={recognizer} />);
+  enterWorkspace();
   return { ...opened, ...view, requests };
 }
 
 const BILIBILI_URL = 'https://www.bilibili.com/video/BV1xx411c7mD';
+
+/**
+ * The collections page keeps its create form behind the 新增收藏 action, so a recognition
+ * test opens the form the way a user does before filling it in.
+ */
+async function openCreateForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '新增收藏' }));
+  await screen.findByLabelText('作者');
+}
 
 describe('metadata recognition', () => {
   it('fills the title, author, platform, and URL from a Bilibili video page', async () => {
     const user = userEvent.setup();
     const { requests } = openApp({ [BILIBILI_URL]: BILIBILI_VIDEO_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByLabelText('标题')).toHaveValue('【4K】三分钟学会红烧肉');
     expect(screen.getByLabelText('作者')).toHaveValue('老番茄');
@@ -51,9 +63,10 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     openApp({ [BILIBILI_URL]: BILIBILI_VERIFICATION_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('平台要求验证，请手动填写标题和作者。')).toBeInTheDocument();
     expect(screen.getByLabelText('标题')).toHaveValue('');
@@ -65,9 +78,10 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     openApp({ [BILIBILI_URL]: BILIBILI_ERROR_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('平台页面不可用，请手动填写。')).toBeInTheDocument();
     expect(screen.getByLabelText('标题')).toHaveValue('');
@@ -82,9 +96,10 @@ describe('metadata recognition', () => {
       'https://v.douyin.com/iRNBho6u/': DOUYIN_SHORT_LINK_PAGE,
     });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('分享网址或文案'), shareText);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByDisplayValue('三分钟红烧肉教程')).toBeInTheDocument();
     expect(screen.getByLabelText('作者')).toHaveValue('老王');
@@ -102,9 +117,10 @@ describe('metadata recognition', () => {
     const shareText = `42 【超好吃的减脂餐 - 小美 | 小红书】 😆 好吃到哭 😆 ${shareUrl} 复制本条信息，打开【小红书】App查看精彩内容！`;
     const { requests } = openApp();
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('分享网址或文案'), shareText);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByDisplayValue('超好吃的减脂餐')).toBeInTheDocument();
     expect(screen.getByLabelText('作者')).toHaveValue('小美');
@@ -117,14 +133,15 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     openApp({ [BILIBILI_URL]: BILIBILI_VERIFICATION_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByText('平台要求验证，请手动填写标题和作者。');
 
     await user.type(screen.getByLabelText('标题'), '手动填写的标题');
     await user.type(screen.getByLabelText('作者'), '手动填写的作者');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText('手动填写的标题')).toBeInTheDocument();
     expect(screen.getByText('手动填写的作者')).toBeInTheDocument();
@@ -134,15 +151,16 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     openApp({ [BILIBILI_URL]: BILIBILI_VIDEO_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByDisplayValue('【4K】三分钟学会红烧肉');
 
     const titleField = screen.getByLabelText('标题');
     await user.clear(titleField);
     await user.type(titleField, '我改过的标题');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText('我改过的标题')).toBeInTheDocument();
     expect(screen.getByText('老番茄')).toBeInTheDocument();
@@ -153,11 +171,12 @@ describe('metadata recognition', () => {
     const user = userEvent.setup();
     openApp({ [BILIBILI_URL]: BILIBILI_VIDEO_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('标题'), '我先写的标题');
     await user.type(screen.getByLabelText('作者'), '我先写的作者');
     await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
     await screen.findByText('已识别');
 
     expect(screen.getByLabelText('标题')).toHaveValue('我先写的标题');
@@ -169,9 +188,10 @@ describe('metadata recognition', () => {
     const url = 'https://www.douyin.com/video/7300000000000000000';
     openApp({ [url]: DOUYIN_SHORT_LINK_PAGE });
     await screen.findByRole('heading', { name: 'Home' });
+    await openCreateForm(user);
 
     await user.type(screen.getByLabelText('网址'), url);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(
       await screen.findByText('未能识别标题和作者，请补充分享文案或手动填写。'),
@@ -179,10 +199,35 @@ describe('metadata recognition', () => {
     expect(screen.getByLabelText('标题')).toHaveValue('');
 
     await user.type(screen.getByLabelText('作者'), '手动补充');
-    await user.click(screen.getByRole('button', { name: '保存条目' }));
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
 
     expect(await screen.findByText(url)).toBeInTheDocument();
     expect(screen.getByText('手动补充')).toBeInTheDocument();
+  });
+
+  it('keeps manual saving available when recognition throws offline', async () => {
+    opened = openTestRepository();
+    await opened.repository.init();
+    const settings = await opened.repository.getSettings();
+    await opened.repository.saveSettings({ ...settings, recognizeMetadata: true });
+    const recognizer = createMetadataRecognizer({
+      fetchPage: async () => {
+        throw new Error('offline');
+      },
+    });
+    render(<App repository={opened.repository} recognizer={recognizer} />);
+    enterWorkspace();
+    await screen.findByRole('heading', { name: 'Home' });
+
+    const user = userEvent.setup();
+    await openCreateForm(user);
+    await user.type(screen.getByLabelText('网址'), BILIBILI_URL);
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
+    expect(await screen.findByText('无法读取平台页面，请手动填写。')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('作者'), '离线手动保存');
+    await user.click(screen.getByRole('button', { name: '保存收藏' }));
+    expect(await screen.findByText('离线手动保存')).toBeInTheDocument();
   });
 
   it('does not write token-bearing URLs to logs or failure messages', async () => {
@@ -197,11 +242,13 @@ describe('metadata recognition', () => {
     const warnSpy = vi.spyOn(console, 'warn');
     const logSpy = vi.spyOn(console, 'log');
     render(<App repository={opened.repository} recognizer={recognizer} />);
+    enterWorkspace();
     await screen.findByRole('heading', { name: 'Home' });
 
     const user = userEvent.setup();
+    await openCreateForm(user);
     await user.type(screen.getByLabelText('网址'), tokenUrl);
-    await user.click(screen.getByRole('button', { name: '识别' }));
+    await user.click(screen.getByRole('button', { name: '提取网址' }));
 
     expect(await screen.findByText('无法读取平台页面，请手动填写。')).not.toHaveTextContent(
       'secret-token',

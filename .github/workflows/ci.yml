@@ -65,6 +65,9 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh
+
       - name: Test Rust bridge
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -73,6 +76,12 @@ jobs:
 
       - name: Build Debian package
         run: npm run tauri build -- --bundles deb
+
+      - name: Install a virtual display for the package smoke
+        run: sudo apt-get install -y xvfb xdotool
+
+      - name: Smoke the Debian package
+        run: bash scripts/linux-deb-smoke.sh "src-tauri/target/release/bundle/deb/"*.deb
 
       - name: Upload Debian package
         uses: actions/upload-artifact@v7
@@ -111,7 +120,10 @@ jobs:
         run: npm run audit:production
 
       - name: Test
-        run: npm test
+        # The Windows runner is slower and noisier than Linux: two long user-event tests
+        # have timed out here while passing on the same commit elsewhere. Give this runner
+        # more headroom instead of weakening the assertions or the shared default.
+        run: npm test -- --testTimeout=60000
 
       - name: Build frontend
         run: npm run build

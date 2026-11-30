@@ -8,3 +8,6 @@ coverage/
 .stryker-tmp/
 .pi/
 reports/
+.visual/
+test-results/
+playwright-report/
