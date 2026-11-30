@@ -86,14 +86,19 @@ home="$workdir/home"
 mkdir -p "$home"/{config,data,cache,run}
 db="$home/config/com.stareverything.desktop/star_everything.db"
 
+# Bash recognises assignments before parameter expansion, so `$render_env` cannot be spliced
+# into a bare `VAR=value cmd` prefix — it would be looked up as a command. Passing the
+# environment through `env` keeps the optional variable an argument instead.
 launch() {
-  GDK_BACKEND=x11 \
-    XDG_CONFIG_HOME="$home/config" \
-    XDG_DATA_HOME="$home/data" \
-    XDG_CACHE_HOME="$home/cache" \
-    XDG_RUNTIME_DIR="$home/run" \
-    ${render_env:-} \
-    "$launcher" > "$workdir/app.log" 2>&1 &
+  local env_args=(
+    GDK_BACKEND=x11
+    XDG_CONFIG_HOME="$home/config"
+    XDG_DATA_HOME="$home/data"
+    XDG_CACHE_HOME="$home/cache"
+    XDG_RUNTIME_DIR="$home/run"
+  )
+  [ -n "$render_env" ] && env_args+=("$render_env")
+  env "${env_args[@]}" "$launcher" > "$workdir/app.log" 2>&1 &
   app_pid=$!
 }
 
