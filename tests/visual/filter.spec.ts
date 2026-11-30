@@ -98,6 +98,24 @@ test.describe('filter page', () => {
     }
   }
 
+  for (const theme of THEMES) {
+    test(`empty result ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1080, height: 720 });
+      await page.goto(CAPTURE ? PROTOTYPE_URL : '/visual.html');
+      await enterFilter(page);
+      await applyTheme(page, theme);
+      // The prototype reports the same "没有匹配结果" row for an unmatched query, so both
+      // sides render the empty table through the same interaction.
+      await page.getByRole('searchbox', { name: '搜索' }).fill('没有这条记录');
+      await page.waitForTimeout(400);
+      const table = page.locator('.table-shell');
+      await expect(table).toBeVisible();
+      await expect(page.locator('.table-shell tbody')).toContainText('没有匹配结果');
+      if (CAPTURE) await table.screenshot({ path: baseline(`empty-${theme}`) });
+      else await expect(table).toHaveScreenshot(`filter-empty-${theme}.png`);
+    });
+  }
+
   test('applies filters and keeps all six columns', async ({ page }) => {
     await page.setViewportSize({ width: 1080, height: 720 });
     await page.goto('/visual.html');

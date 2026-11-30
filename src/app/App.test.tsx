@@ -1097,6 +1097,9 @@ describe('labels and discovery', () => {
     await user.type(search, '不存在的关键词');
     expect(await screen.findByText('没有匹配结果。')).toBeInTheDocument();
 
+    // The prototype only renders the pills block when a filter value is applied, and
+    // 清除筛选 then clears the query too; prove both with a filter and a query in play.
+    await applyFilterChoice(user, '平台', 'Bilibili');
     await user.click(screen.getByRole('button', { name: '清除筛选' }));
     expect(await entryRow('React 入门')).toBeInTheDocument();
     expect(await entryRow('剪辑技巧')).toBeInTheDocument();

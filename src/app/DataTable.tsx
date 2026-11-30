@@ -115,7 +115,7 @@ export function DataTable<Row>({
           </label>
         </form>
       )}
-      {onRemoveFilter && onClearFilters && (activeFilters.length > 0 || query.trim() !== '') && (
+      {onRemoveFilter && onClearFilters && activeFilters.length > 0 && (
         <div className="filter-pills" aria-label="已应用筛选">
           {activeFilters.map(({ key, value, title, label }) => (
             <button

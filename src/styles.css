@@ -579,8 +579,12 @@ td.dt__empty {
   position: static;
   border-left: 0;
   text-align: center;
+  /* Body rows get their 1px rule and 12px size from `.dt__cell`; the empty row only has
+     this class, so it repeats both to keep its box the same height as the prototype's. */
+  border-top: 1px solid var(--line-soft);
   padding-block: 30px;
   color: var(--muted);
+  font-size: 12px;
 }
 .title-cell {
   /* Matches the prototype: the primary value breaks inside a word only when the cell
@@ -644,6 +648,7 @@ td.dt__empty {
   /* Without a detail pane the filter list sizes to its rows, like the prototype: the page
      body keeps the spare height instead of stretching the table to the window edge. */
   flex: 0 1 auto;
+  min-height: 0;
 }
 .filter-page.has-detail,
 .trash-page.has-detail {
