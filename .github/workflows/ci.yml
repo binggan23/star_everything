@@ -74,6 +74,12 @@ jobs:
       - name: Build Debian package
         run: npm run tauri build -- --bundles deb
 
+      - name: Install a virtual display for the package smoke
+        run: sudo apt-get install -y xvfb xdotool
+
+      - name: Smoke the Debian package
+        run: bash scripts/linux-deb-smoke.sh src-tauri/target/release/bundle/deb/*.deb
+
       - name: Upload Debian package
         uses: actions/upload-artifact@v7
         with:

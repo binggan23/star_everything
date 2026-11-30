@@ -21,6 +21,7 @@ npm run mutation:check     # full TypeScript mutation run
 npm run mutation:check:incremental
 npm run mutation:check:labels # quick focused run
 npm run tauri build -- --bundles deb
+bash scripts/linux-deb-smoke.sh "src-tauri/target/release/bundle/deb/"*.deb   # 安装版冒烟
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -29,6 +30,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 `npm run test:visual` 用 Playwright 把应用与**本地定稿原型**逐场景对比（入口球、页面切换器换牌、球体转为顶部导航的中间与终止状态），并验证 Dusk 背景与导航确实由 WebGL 渲染。
 
 前置条件：先在 `prototype/` 目录运行 `npm run dev`（`http://127.0.0.1:5173`），再运行 `npm run test:visual:update` 从原型生成基准；之后 `npm run test:visual` 即可离线对比。原型、基准、差异与报告都放在被忽略的 `.visual/` 中，不入库。缺少原型或基准时用例会明确跳过并说明原因，不会静默通过。应用侧通过 `visual.html` 以确定性夹具数据挂载，构建产物不包含该入口。
+
+### 安装版冒烟
+
+浏览器测试不能代替安装版测试。`scripts/linux-deb-smoke.sh` 装好 `.deb` 后在私有 Xvfb display 上启动安装的程序，确认窗口已映射、schema 迁移与默认数据就位，然后重启一次确认沿用同一数据目录读回；Windows 侧由 `.github/workflows/ci.yml` 的 `windows-installer-smoke.ps1` 覆盖。两者都不驱动界面，光效与键盘交互仍由视觉对照和组件测试覆盖。
 
 ## 结构
 
