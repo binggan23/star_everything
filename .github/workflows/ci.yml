@@ -78,7 +78,7 @@ jobs:
         run: sudo apt-get install -y xvfb xdotool
 
       - name: Smoke the Debian package
-        run: bash scripts/linux-deb-smoke.sh src-tauri/target/release/bundle/deb/*.deb
+        run: bash scripts/linux-deb-smoke.sh "src-tauri/target/release/bundle/deb/"*.deb
 
       - name: Upload Debian package
         uses: actions/upload-artifact@v7
