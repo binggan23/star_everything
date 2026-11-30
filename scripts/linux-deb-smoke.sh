@@ -26,6 +26,10 @@ command -v xdotool >/dev/null 2>&1 || {
   echo "xdotool is required: sudo apt-get install -y xvfb xdotool" >&2
   exit 1
 }
+# A GPU-less Xvfb has no usable compositor, so WebKit's compositing path can hang or
+# crash there; the smoke disables it only in that case. On a real display it is left
+# alone — forcing it makes the app crawl and would misreport how the package behaves.
+render_env=
 if [ -z "${SMOKE_DISPLAY:-}" ]; then
   command -v Xvfb >/dev/null 2>&1 || {
     echo "Xvfb is required: sudo apt-get install -y xvfb xdotool" >&2
@@ -62,7 +66,12 @@ else
 fi
 [ -x "$launcher" ] || { echo "missing executable: $launcher" >&2; exit 1; }
 
+# A GPU-less Xvfb has no usable compositor, so WebKit's compositing path can stall there and
+# the smoke disables it in that case only. On a real display it is left alone: forcing it
+# makes the app crawl, which would misreport how the installed package behaves.
+render_env=
 if [ -z "${SMOKE_DISPLAY:-}" ]; then
+  render_env=WEBKIT_DISABLE_COMPOSITING_MODE=1
   Xvfb "$display" -screen 0 1440x900x24 >"$workdir/xvfb.log" 2>&1 &
   xvfb_pid=$!
   for _ in $(seq 1 40); do
@@ -79,11 +88,11 @@ db="$home/config/com.stareverything.desktop/star_everything.db"
 
 launch() {
   GDK_BACKEND=x11 \
-    WEBKIT_DISABLE_COMPOSITING_MODE=1 \
     XDG_CONFIG_HOME="$home/config" \
     XDG_DATA_HOME="$home/data" \
     XDG_CACHE_HOME="$home/cache" \
     XDG_RUNTIME_DIR="$home/run" \
+    ${render_env:-} \
     "$launcher" > "$workdir/app.log" 2>&1 &
   app_pid=$!
 }
